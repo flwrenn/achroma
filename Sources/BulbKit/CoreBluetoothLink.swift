@@ -88,6 +88,7 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
             try? await Task.sleep(for: Self.connectTimeout)
             guard let self, self.sessionToken == token, case let .connecting(peripheral)? = self.session else { return }
             linkLog.notice("connect timed out")
+            self.cancelling.remove(peripheral.identifier)
             self.end(.connecting(peripheral), error: .unreachable)
         }
     }
@@ -123,7 +124,9 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
         sessionToken += 1
         // CoreBluetooth rejects commands unless powered on ("API MISUSE"); a powered-down central has no link to cancel.
         if central?.state == .poweredOn {
-            cancelling.insert(session.peripheral.identifier)
+            // Only a live or pending link gets a `didDisconnectPeripheral` answer. After a drop the bulb chose,
+            // the peripheral is already `.disconnected` and no answer comes, so waiting for one would strand it.
+            if session.peripheral.state != .disconnected { cancelling.insert(session.peripheral.identifier) }
             central?.cancelPeripheralConnection(session.peripheral)
         }
         pendingWrite?.resume(throwing: error ?? .unreachable)
