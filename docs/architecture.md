@@ -183,7 +183,7 @@ The store owns waiting for Bluetooth. It asks the link to connect only after `.b
 
 The link reports `.pending` at start and when Bluetooth resets, refuses `connect` while not powered on by reporting the bulb unreachable, and sends `cancelPeripheralConnection` only while powered on (CoreBluetooth rejects it otherwise with "API MISUSE"). Connection steps are logged under subsystem `app.achroma`, category `link`: `log show --predicate 'subsystem == "app.achroma"' --last 5m`.
 
-`retry` after `needsPairing` disconnects first, because a link the bulb refused can stay up and `connect` ignores a bulb it already holds. The requested drop then arrives while the store is `.connecting`, and the store reconnects instead of going idle.
+`retry` after `needsPairing` disconnects first, because a link the bulb refused can stay up and `connect` ignores a bulb it already holds. CoreBluetooth answers that cancel later with `didDisconnectPeripheral`, which would end the new session on the same peripheral, so the link records the cancel and holds the new connect until the answer arrives (measured on the bulb: without this, the immediate reconnect failed 3 of 3 times). The requested drop reaches the store while it is `.connecting`, and the store stays connecting.
 
 `sleep` is injected so tests fire the 2 s target timeout and the idle delay by hand. `defaults: nil` remembers no bulb, which the CLI uses.
 
