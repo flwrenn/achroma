@@ -1,5 +1,8 @@
 import CoreBluetooth
 import Foundation
+import os
+
+let linkLog = Logger(subsystem: "app.achroma", category: "link")
 
 /// `BulbLink` over CoreBluetooth. Callbacks arrive on the main queue.
 @MainActor
@@ -15,6 +18,11 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
     private enum Session {
         case connecting(CBPeripheral)
         case ready(CBPeripheral, CBCharacteristic)
+
+        var isReady: Bool {
+            if case .ready = self { return true }
+            return false
+        }
 
         var peripheral: CBPeripheral {
             switch self {
@@ -44,11 +52,15 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
 
     public func connect(_ bulb: BulbID) {
         guard let central, central.state == .poweredOn else {
+            linkLog.notice("connect deferred: Bluetooth not powered on")
             deferredConnect = bulb
             return
         }
         if let session {
-            if session.peripheral.identifier == bulb.uuid { return }
+            if session.peripheral.identifier == bulb.uuid {
+                linkLog.notice("connect ignored: session already \(session.isReady ? "ready" : "connecting", privacy: .public)")
+                return
+            }
             end(session, error: nil)
         }
         guard let peripheral = known[bulb.uuid] ?? central.retrievePeripherals(withIdentifiers: [bulb.uuid]).first else {
@@ -56,6 +68,7 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
             return
         }
         known[bulb.uuid] = peripheral
+        linkLog.notice("connecting; peripheral state \(peripheral.state.rawValue)")
         session = .connecting(peripheral)
         sessionToken += 1
         let token = sessionToken
@@ -63,11 +76,13 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
         Task { [weak self] in
             try? await Task.sleep(for: Self.connectTimeout)
             guard let self, self.sessionToken == token, case let .connecting(peripheral)? = self.session else { return }
+            linkLog.notice("connect timed out")
             self.end(.connecting(peripheral), error: .unreachable)
         }
     }
 
     public func disconnect() {
+        linkLog.notice("disconnect requested")
         deferredConnect = nil
         if let session { end(session, error: nil) }
     }
@@ -93,6 +108,7 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
     /// Tears down a session once. `nil` error means the disconnect was requested.
     private func end(_ ending: Session, error: LinkError?) {
         guard let session, session.peripheral === ending.peripheral else { return }
+        linkLog.notice("session ended: \(String(describing: error), privacy: .public)")
         self.session = nil
         sessionToken += 1
         central?.cancelPeripheralConnection(session.peripheral)
@@ -136,6 +152,7 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
 
 extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        linkLog.notice("Bluetooth state \(central.state.rawValue), authorization \(CBManager.authorization.rawValue)")
         switch central.state {
         case .poweredOn:
             continuation.yield(.bluetooth(.on))
@@ -168,7 +185,11 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        guard case .connecting? = session, session?.peripheral === peripheral else { return }
+        guard case .connecting? = session, session?.peripheral === peripheral else {
+            linkLog.notice("didConnect ignored: no matching connecting session")
+            return
+        }
+        linkLog.notice("didConnect; discovering services")
         peripheral.delegate = self
         // Discovery is limited to the Hue service: unfiltered discovery fails on a characteristic macOS blocks.
         peripheral.discoverServices([Self.hueService])
@@ -185,6 +206,7 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
 
 extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
+        linkLog.notice("didDiscoverServices error=\(String(describing: error), privacy: .public)")
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         guard let service = peripheral.services?.first(where: { $0.uuid == Self.hueService }) else {
             return fail(peripheral, nil, fallback: .other("bulb has no Hue service"))
@@ -193,6 +215,7 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
+        linkLog.notice("didDiscoverCharacteristics error=\(String(describing: error), privacy: .public)")
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         guard let characteristic = service.characteristics?.first(where: { $0.uuid == Self.stateCharacteristic }) else {
             return fail(peripheral, nil, fallback: .other("bulb has no 0007 characteristic"))
@@ -201,6 +224,7 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: (any Error)?) {
+        linkLog.notice("didUpdateNotificationState error=\(String(describing: error), privacy: .public)")
         guard case .connecting? = session, session?.peripheral === peripheral else { return }
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         session = .ready(peripheral, characteristic)
