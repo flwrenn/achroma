@@ -33,8 +33,6 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
 
     private var central: CBCentralManager?
     private var known: [UUID: CBPeripheral] = [:]
-    /// A connect requested before Bluetooth powered on.
-    private var deferredConnect: BulbID?
     private var session: Session?
     private var sessionToken = 0
     private var pendingWrite: CheckedContinuation<Void, any Error>?
@@ -48,12 +46,18 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
     public func start() {
         guard central == nil else { return }
         central = CBCentralManager(delegate: self, queue: nil)
+        continuation.yield(.bluetooth(Self.pending))
+    }
+
+    /// While macOS shows its permission dialog, the central stays `.unknown` and authorization `.notDetermined`.
+    private static var pending: BluetoothAvailability {
+        .pending(awaitingPermission: CBManager.authorization == .notDetermined)
     }
 
     public func connect(_ bulb: BulbID) {
         guard let central, central.state == .poweredOn else {
-            linkLog.notice("connect deferred: Bluetooth not powered on")
-            deferredConnect = bulb
+            linkLog.notice("connect refused: Bluetooth not powered on")
+            continuation.yield(.disconnected(bulb, .unreachable))
             return
         }
         if let session {
@@ -83,7 +87,6 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
 
     public func disconnect() {
         linkLog.notice("disconnect requested")
-        deferredConnect = nil
         if let session { end(session, error: nil) }
     }
 
@@ -111,7 +114,8 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
         linkLog.notice("session ended: \(String(describing: error), privacy: .public)")
         self.session = nil
         sessionToken += 1
-        central?.cancelPeripheralConnection(session.peripheral)
+        // CoreBluetooth rejects commands unless powered on ("API MISUSE"); a powered-down central has no link to cancel.
+        if central?.state == .poweredOn { central?.cancelPeripheralConnection(session.peripheral) }
         pendingWrite?.resume(throwing: error ?? .unreachable)
         pendingWrite = nil
         pendingRead?.resume(throwing: error ?? .unreachable)
@@ -161,10 +165,6 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
                 continuation.yield(.discovered(BulbID(peripheral.identifier), name: peripheral.name ?? "Hue bulb", rssi: 0))
             }
             scan()
-            if let bulb = deferredConnect {
-                deferredConnect = nil
-                connect(bulb)
-            }
         case .poweredOff, .unsupported:
             if let session { end(session, error: .unreachable) }
             continuation.yield(.bluetooth(.off))
@@ -172,7 +172,8 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
             if let session { end(session, error: .unreachable) }
             continuation.yield(.bluetooth(.unauthorized))
         case .unknown, .resetting:
-            break
+            if let session { end(session, error: .unreachable) }
+            continuation.yield(.bluetooth(Self.pending))
         @unknown default:
             break
         }

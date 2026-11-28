@@ -23,6 +23,17 @@ struct StageMessageView: View {
                         NSWorkspace.shared.open(url)
                     }
                 }
+            case .bluetoothStarting:
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    line("Waiting for Bluetooth to start…")
+                }
+            case .awaitingPermission:
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    title("Waiting for Bluetooth access")
+                }
+                line("If macOS asks whether Achroma may use Bluetooth, choose Allow.")
             case .connecting:
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)

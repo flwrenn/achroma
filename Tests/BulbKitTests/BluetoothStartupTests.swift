@@ -20,4 +20,32 @@ struct BluetoothStartupTests {
         await eventually { link.connects == [bulb] }
         #expect(store.connection == .connecting(bulb))
     }
+
+    @Test func saysItIsWaitingForPermissionThenConnects() async {
+        let store = LightStore(link: link, defaults: nil)
+        store.choose(bulb)
+        link.send(.bluetooth(.pending(awaitingPermission: true)))
+        await eventually { store.connection == .bluetoothStarting(awaitingPermission: true) }
+        #expect(link.connects.isEmpty)
+
+        link.send(.bluetooth(.on))
+        await eventually { store.connection == .connecting(bulb) }
+        #expect(link.connects == [bulb])
+    }
+
+    @Test func bluetoothResettingMidSessionWaitsAgain() async {
+        let store = LightStore(link: link, defaults: nil)
+        link.send(.bluetooth(.on))
+        store.choose(bulb)
+        await eventually { link.connects == [bulb] }
+        link.send(.connected(bulb))
+        await eventually { store.connection == .connected(bulb) }
+
+        link.send(.disconnected(bulb, .unreachable))
+        link.send(.bluetooth(.pending(awaitingPermission: false)))
+        await eventually { store.connection == .bluetoothStarting(awaitingPermission: false) }
+
+        link.send(.bluetooth(.on))
+        await eventually { link.connects == [bulb, bulb] }
+    }
 }

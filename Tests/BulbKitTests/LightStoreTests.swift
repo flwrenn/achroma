@@ -71,6 +71,8 @@ struct LightStoreTests {
     init() async {
         let sleeper = sleeper
         store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        link.send(.bluetooth(.on))
+        await eventually { store.connection == .searching }
         store.choose(bulb)
         link.send(.connected(bulb))
         await eventually { store.reported != nil }
