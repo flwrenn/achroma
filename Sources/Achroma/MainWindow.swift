@@ -117,11 +117,12 @@ struct MainWindow: View {
                 ModePicker(selection: $mode, compact: false)
                     .frame(maxWidth: 220)
                     .padding(.top, 20)
-                Group {
+                ZStack {
                     switch mode {
                     case .color:
                         ColorWheel(point: state.color.hueSaturation, showsKnob: state.effect == nil) { store.adjustColor(.color($0)) }
                             .frame(width: 208, height: 208)
+                            .transition(.modeSwap(.color, reduceMotion: reduceMotion))
                     case .white:
                         VStack(spacing: 10) {
                             TemperatureStrip(state: state, height: 36, thumbSize: 28) { store.adjustColor($0) }
@@ -134,8 +135,11 @@ struct MainWindow: View {
                             .foregroundStyle(Theme.secondary)
                         }
                         .frame(height: 208, alignment: .center)
+                        .transition(.modeSwap(.white, reduceMotion: reduceMotion))
                     }
                 }
+                .frame(height: 208)
+                .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: mode)
                 .padding(.top, 18)
                 HStack(spacing: 12) {
                     Image(systemName: "sun.max")

@@ -393,6 +393,8 @@ enum LightMode: String, CaseIterable {
 struct ModePicker: View {
     @Binding var selection: LightMode
     let compact: Bool
+    @Namespace private var pill
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
@@ -404,7 +406,13 @@ struct ModePicker: View {
                         .foregroundStyle(selected ? Theme.text : Theme.secondary)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, compact ? 4 : 7)
-                        .background(RoundedRectangle(cornerRadius: compact ? 6 : 8).fill(selected ? Theme.segmentSelected : .clear))
+                        .background {
+                            if selected {
+                                RoundedRectangle(cornerRadius: compact ? 6 : 8)
+                                    .fill(Theme.segmentSelected)
+                                    .matchedGeometryEffect(id: "selection", in: pill)
+                            }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -413,8 +421,39 @@ struct ModePicker: View {
         }
         .padding(compact ? 2 : 3)
         .background(RoundedRectangle(cornerRadius: compact ? 8 : 10).fill(Theme.segment))
+        .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Light mode")
+    }
+}
+
+enum Motion {
+    /// The spring shared by the mode picker's pill and the wheel/strip swap, so they move as one gesture.
+    static func modeSwitch(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.42, bounce: 0.14)
+    }
+}
+
+extension AnyTransition {
+    /// The outgoing control drifts toward its own tab while the incoming one arrives from its tab's side.
+    /// Color is the left tab and White the right, so the motion follows the pill.
+    static func modeSwap(_ mode: LightMode, reduceMotion: Bool) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        let dx: CGFloat = mode == .color ? -32 : 32
+        return .modifier(active: ModeSwapEffect(hidden: 1, dx: dx), identity: ModeSwapEffect(hidden: 0, dx: dx))
+    }
+}
+
+private struct ModeSwapEffect: ViewModifier {
+    let hidden: Double
+    let dx: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(1 - hidden)
+            .scaleEffect(1 - 0.06 * hidden)
+            .offset(x: dx * hidden)
+            .blur(radius: 8 * hidden)
     }
 }
 
