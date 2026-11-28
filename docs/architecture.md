@@ -180,9 +180,9 @@ enum Connection: Equatable {
 Write path, a small state machine:
 
 - `pending: LightPatch?` collects intents while a write is in flight. Each new intent merges into it.
-- `inFlight: Bool`. When a write finishes and `pending` is non-empty, the store sends `pending` as one write. A slider drag therefore costs one write per round trip, not one per mouse event.
+- `inFlight: LightPatch?` holds the write the bulb has not acknowledged yet. When it finishes and `pending` is non-empty, the store sends `pending` as one write. A slider drag therefore costs one write per round trip, not one per mouse event.
 
-Target overlay: the bulb notifies intermediate values during fades (measured: a 1 s fade sent `5d`, `3e`, `30`, about every 400 ms). `displayed` applies the latest requested value per field over `reported`, and a field's target clears when `reported` matches it or 2 s after its write completed, whichever comes first. This keeps sliders from jumping back mid-drag.
+Target overlay: the bulb notifies intermediate values during fades (measured: a 1 s fade sent `5d`, `3e`, `30`, about every 400 ms). `displayed` applies the latest requested value per field over `reported`, and a field's target clears when `reported` matches it or 2 s after its write completed, whichever comes first. A match counts only once the bulb has acknowledged the write carrying that value: while the field is still in `pending` or `inFlight`, a fade passing through the same value confirms nothing. This keeps sliders from jumping back mid-drag.
 
 Connection lifetime: stay connected while the window or the menu bar panel is visible. Disconnect 30 s after both are closed, so the phone's Hue app can reach the bulb. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. The store then sits in `.idle(bulb)`, and an intent or `setInUse(true)` reconnects.
 
