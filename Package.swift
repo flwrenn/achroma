@@ -1,0 +1,16 @@
+// swift-tools-version: 6.0
+import PackageDescription
+
+let package = Package(
+    name: "Achroma",
+    platforms: [.macOS(.v14)],
+    products: [
+        .library(name: "BulbKit", targets: ["BulbKit"]),
+        .executable(name: "achroma-cli", targets: ["achroma-cli"]),
+    ],
+    targets: [
+        .target(name: "BulbKit"),
+        .executableTarget(name: "achroma-cli", dependencies: ["BulbKit"]),
+        .testTarget(name: "BulbKitTests", dependencies: ["BulbKit"]),
+    ]
+)
