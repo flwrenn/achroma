@@ -14,6 +14,16 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/Achroma"
 
+# App icon, drawn natively at every size macOS asks for.
+iconset=$(mktemp -d)/AppIcon.iconset
+mkdir -p "$iconset"
+for size in 16 32 128 256 512; do
+	swift scripts/make-icon.swift "$iconset/icon_${size}x${size}.png" "$size"
+	swift scripts/make-icon.swift "$iconset/icon_${size}x${size}@2x.png" "$((size * 2))"
+done
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
+rm -rf "$(dirname "$iconset")"
+
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -25,6 +35,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 	<string>Achroma</string>
 	<key>CFBundleDisplayName</key>
 	<string>Achroma</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleExecutable</key>
 	<string>Achroma</string>
 	<key>CFBundlePackageType</key>

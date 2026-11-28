@@ -13,12 +13,13 @@ Early development. Tested against one LCA012 (Hue White and Color Ambiance) bulb
 Requires macOS 14 or later and the Swift 6 toolchain (Xcode 16 or the matching command line tools).
 
 ```sh
+scripts/install.sh   # builds the app and installs it to ~/Applications (Spotlight, Raycast, Launchpad)
 scripts/run.sh       # builds dist/Achroma.app and opens it
-scripts/bundle.sh    # builds dist/Achroma.app only
+scripts/bundle.sh    # builds dist/Achroma.app only, icon included
 swift test           # codec, store, and color math tests
 ```
 
-Always run the app from `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.
+Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. Each rebuild changes that signature, so macOS re-checks Bluetooth access on the next launch, and the window shows "Waiting for Bluetooth access" until it does. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.
 
 Achroma opens a window and a menu bar item. Closing the window keeps the menu bar item. About 30 seconds after both are closed, Achroma lets go of the bulb so the phone's Hue app can reach it. The next change reconnects.
 
