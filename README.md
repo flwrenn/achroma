@@ -8,6 +8,22 @@ Achroma talks to the bulb over Bluetooth Low Energy with CoreBluetooth. It cover
 
 Early development. Tested against one LCA012 (Hue White and Color Ambiance) bulb on firmware 1.164.2.
 
+## Build and run
+
+Requires macOS 14 or later and the Swift 6 toolchain (Xcode 16 or the matching command line tools).
+
+```sh
+scripts/run.sh       # builds dist/Achroma.app and opens it
+scripts/bundle.sh    # builds dist/Achroma.app only
+swift test           # codec, store, and color math tests
+```
+
+Always run the app from `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.
+
+Achroma opens a window and a menu bar item. Closing the window keeps the menu bar item. About 30 seconds after both are closed, Achroma lets go of the bulb so the phone's Hue app can reach it. The next change reconnects.
+
+`achroma-cli` drives the bulb from a terminal without the UI. See [docs/architecture.md](docs/architecture.md).
+
 ## Pairing a bulb
 
 The bulb accepts a new Bluetooth pairing only while it is discoverable:
