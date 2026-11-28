@@ -150,6 +150,14 @@ struct LightStoreTests {
         #expect(store.displayed?.brightness.raw == 60)
     }
 
+    @Test func settingAColorDropsTheRunningEffectAtOnce() async {
+        link.send(.state(hex("0101010201440404427e3d6a060101080180")))
+        await eventually { store.reported?.effect != nil }
+        store.setColor(.white(Mireds(288)!))
+        #expect(store.displayed?.effect == nil)
+        #expect(store.displayed?.color == .white(Mireds(288)!))
+    }
+
     @Test func notPairedWriteFailureAsksForPairing() async {
         store.setPower(false)
         await eventually { link.writesWaiting == 1 }

@@ -95,7 +95,11 @@ enum HueCodec {
 }
 ```
 
-Unknown tags are skipped, never fatal. Fixtures captured from the real LCA012 bulb:
+Unknown tags are skipped, never fatal. Notifications on 0007 are full snapshots, so every notification decodes with `decodeState`.
+
+`encode` leaves out an effect stop when the patch also carries a color. Measured on the bulb with candle running: a color alone ends the effect and applies the color. A stop record in the same write, before or after the color, reverts to the effect's base color. A stop with a brightness change keeps the brightness. `LightStore.setColor` therefore sends `effect: .stop` in its patch, so `displayed` drops the effect at once, and the codec drops it from the bytes.
+
+Fixtures captured from the real LCA012 bulb:
 
 | bytes | meaning |
 |---|---|

@@ -41,6 +41,12 @@ struct HueCodecTests {
         #expect(HueCodec.encode(LightPatch(effect: .stop)) == hex("060100"))
     }
 
+    /// On the bulb, a stop sent with a color reverts to the effect's base color, and a color alone ends the effect.
+    @Test func stopIsLeftOutOfAColorWrite() {
+        #expect(HueCodec.encode(LightPatch(color: .white(Mireds(288)!), effect: .stop)) == hex("03022001"))
+        #expect(HueCodec.encode(LightPatch(brightness: Brightness(raw: 48)!, effect: .stop)) == hex("020130060100"))
+    }
+
     @Test func encodedColorDecodesBack() throws {
         let patch = LightPatch(isOn: true, brightness: Brightness(raw: 200)!, color: .xy(x: 0.675, y: 0.322))
         let state = try HueCodec.decodeState(HueCodec.encode(patch))
