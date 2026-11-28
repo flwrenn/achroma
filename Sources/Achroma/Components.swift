@@ -183,8 +183,10 @@ struct BrightnessPill: View {
     let onChange: (Brightness) -> Void
 
     var body: some View {
-        let fraction = (brightness.percent - 1) / 99
-        DragTrack(fraction: fraction, inset: 0, label: "Brightness", valueText: Describe.percent(brightness), onChange: { onChange(Brightness(percent: 1 + 99 * $0)) }) { width in
+        // The track spans the bulb's raw range, so every step left dims and every step right brightens.
+        let lowest = Double(Brightness.range.lowerBound), span = Double(Brightness.range.upperBound) - lowest
+        let fraction = (Double(brightness.raw) - lowest) / span
+        DragTrack(fraction: fraction, inset: 0, label: "Brightness", valueText: Describe.percent(brightness), onChange: { onChange(Brightness(clamping: Int((lowest + span * $0).rounded()))) }) { width in
             let cap = height / 2
             let fill = cap + fraction * (width - cap)
             ZStack(alignment: .leading) {

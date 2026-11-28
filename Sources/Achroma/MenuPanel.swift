@@ -25,9 +25,15 @@ struct MenuPanel: View {
                     StageMessageView(message: message, name: presentation.name, compact: true)
                 }
                 if !presentation.isQuiet {
-                    StatusLabel(text: presentation.status, tone: presentation.tone, look: look)
-                        .padding(4)
-                        .padding(.top, 6)
+                    HStack {
+                        StatusLabel(text: presentation.status, tone: presentation.tone, look: look)
+                        if presentation.alert != nil {
+                            Spacer()
+                            TextLink(title: "Try again") { store.retry() }
+                        }
+                    }
+                    .padding(4)
+                    .padding(.top, 6)
                 }
                 HStack {
                     Spacer()

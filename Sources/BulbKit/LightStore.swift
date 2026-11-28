@@ -92,7 +92,6 @@ public final class LightStore {
         if let remembered = defaults?.string(forKey: Self.rememberedBulbKey).flatMap(UUID.init(uuidString:)) {
             chosen = BulbID(remembered)
             bulbName = defaults?.string(forKey: Self.rememberedNameKey)
-            connect(BulbID(remembered))
         }
     }
 
@@ -261,8 +260,9 @@ public final class LightStore {
             guard id == chosen else { return }
             switch error {
             case nil:
-                // The drop `retry` asked for arrives after its reconnect began.
-                if connection == .connecting(id), inUse { link.connect(id) } else { connection = .idle(id) }
+                // The drop `retry` asked for arrives after its reconnect began; the link holds that reconnect until
+                // the old link has closed, so stay connecting.
+                if connection != .connecting(id) { connection = .idle(id) }
             case .notPaired: connection = .needsPairing(id)
             case .unreachable, .other: connection = .unreachable(id)
             }

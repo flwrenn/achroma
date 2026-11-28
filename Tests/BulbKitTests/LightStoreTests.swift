@@ -241,9 +241,12 @@ struct LightStoreTests {
         await eventually { store.connection == .needsPairing(bulb) }
         store.retry()
         #expect(link.disconnects == 1)
+        #expect(link.connects.count == 2)
+        // The drop retry asked for arrives after its reconnect began, and must not end it.
         link.send(.disconnected(bulb, nil))
-        await eventually { link.connects.count == 3 }
+        for _ in 0..<50 { await Task.yield() }
         #expect(store.connection == .connecting(bulb))
+        #expect(link.connects.count == 2)
         link.send(.connected(bulb))
         await eventually { store.connection == .connected(bulb) }
     }
