@@ -43,7 +43,9 @@ struct MainWindow: View {
                     }
                     .frame(width: proxy.size.width, alignment: .leading)
                 }
-                .clipped()
+                // Clip sideways only: the sidebar slides past the window edge, while the orb's bloom must be free to
+                // spill above the columns. A plain `.clipped()` cut it into a hard line in short windows.
+                .mask(Rectangle().padding(.vertical, -400))
                 .padding(.top, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
