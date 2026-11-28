@@ -28,7 +28,9 @@ public enum Connection: Equatable, Sendable {
 /// The only owner of light state. Views read `displayed` and `connection` and call intents.
 @MainActor @Observable
 public final class LightStore {
-    public private(set) var connection: Connection = .searching
+    public private(set) var connection: Connection = .searching {
+        didSet { if connection != oldValue { linkLog.notice("connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)") } }
+    }
     /// The last state the bulb sent.
     public private(set) var reported: LightState?
     public private(set) var discovered: [DiscoveredBulb] = []
