@@ -1,0 +1,292 @@
+import Foundation
+import Observation
+
+public struct DiscoveredBulb: Hashable, Sendable, Identifiable {
+    public let id: BulbID
+    public var name: String
+    public var rssi: Int
+}
+
+public enum Connection: Equatable, Sendable {
+    case bluetoothOff, unauthorized
+    case searching
+    case connecting(BulbID)
+    case connected(BulbID)
+    case needsPairing(BulbID)
+    case unreachable(BulbID)
+    /// Released after the idle delay so the phone's Hue app can reach the bulb. The next intent reconnects.
+    case idle(BulbID)
+
+    public var bulb: BulbID? {
+        switch self {
+        case .bluetoothOff, .unauthorized, .searching: nil
+        case let .connecting(id), let .connected(id), let .needsPairing(id), let .unreachable(id), let .idle(id): id
+        }
+    }
+}
+
+/// The only owner of light state. Views read `displayed` and `connection` and call intents.
+@MainActor @Observable
+public final class LightStore {
+    public private(set) var connection: Connection = .searching
+    /// The last state the bulb sent.
+    public private(set) var reported: LightState?
+    public private(set) var discovered: [DiscoveredBulb] = []
+    public private(set) var lastWriteError: LinkError?
+
+    /// `reported` with the latest requested value per field laid over it.
+    public var displayed: LightState? { reported.map(target.applied(to:)) }
+
+    /// True once every intent has been written and the bulb has confirmed it or its target timed out.
+    public var isSettled: Bool { !inFlight && pending == nil && target.isEmpty }
+
+    public static let targetTimeout: Duration = .seconds(2)
+    public static let defaultIdleDisconnectDelay: Duration = .seconds(30)
+    private static let rememberedBulbKey = "rememberedBulb"
+
+    private let link: any BulbLink
+    private let defaults: UserDefaults?
+    private let idleDisconnectDelay: Duration
+    private let sleep: @Sendable (Duration) async throws -> Void
+
+    private var chosen: BulbID?
+    /// Intents collected while a write is in flight, sent as one write when it finishes.
+    private var pending: LightPatch?
+    private var inFlight = false
+    /// Requested values not yet confirmed by the bulb, laid over `reported` in `displayed`.
+    private var target = LightPatch()
+    /// Each field's running expiry. A new intent or a newer expiry replaces the token, voiding the old timer.
+    private var expiryTokens: [LightPatch.Field: Int] = [:]
+    private var nextToken = 0
+    private var inUse = true
+    private var idleToken = 0
+
+    /// - Parameter defaults: where the chosen bulb is remembered. `nil` remembers nothing.
+    public init(
+        link: any BulbLink,
+        defaults: UserDefaults? = .standard,
+        idleDisconnectDelay: Duration = LightStore.defaultIdleDisconnectDelay,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.link = link
+        self.defaults = defaults
+        self.idleDisconnectDelay = idleDisconnectDelay
+        self.sleep = sleep
+        let events = link.events
+        Task { [weak self] in
+            for await event in events {
+                guard let self else { return }
+                self.handle(event)
+            }
+        }
+        link.start()
+        if let remembered = defaults?.string(forKey: Self.rememberedBulbKey).flatMap(UUID.init(uuidString:)) {
+            chosen = BulbID(remembered)
+            connect(BulbID(remembered))
+        }
+    }
+
+    // MARK: Intents
+
+    public func setPower(_ on: Bool) { enqueue(LightPatch(isOn: on)) }
+    public func setBrightness(_ value: Brightness) { enqueue(LightPatch(brightness: value)) }
+    public func setColor(_ color: LightColor) { enqueue(LightPatch(color: color)) }
+    public func startEffect(_ effect: Effect, speed: UInt8) { enqueue(LightPatch(effect: .start(effect, speed: speed))) }
+    public func stopEffect() { enqueue(LightPatch(effect: .stop)) }
+    public func apply(_ scene: LightScene) { enqueue(scene.patch.lightPatch) }
+
+    public func choose(_ bulb: BulbID) {
+        guard bulb != chosen else { return }
+        if chosen != nil { link.disconnect() }
+        chosen = bulb
+        reported = nil
+        defaults?.set(bulb.uuid.uuidString, forKey: Self.rememberedBulbKey)
+        connect(bulb)
+    }
+
+    /// The idle disconnect hook. Call with `true` while a window or panel is visible, `false` when all are closed.
+    public func setInUse(_ inUse: Bool) {
+        self.inUse = inUse
+        idleToken += 1
+        if inUse {
+            reconnectIfDropped()
+            return
+        }
+        let token = idleToken
+        Task { [weak self, sleep, idleDisconnectDelay] in
+            try? await sleep(idleDisconnectDelay)
+            guard let self, self.idleToken == token, !self.inUse else { return }
+            self.link.disconnect()
+        }
+    }
+
+    // MARK: Write path
+
+    private func enqueue(_ patch: LightPatch) {
+        for field in patch.fields { expiryTokens[field] = nil }
+        target = target.merged(with: LightPatch(isOn: patch.isOn, brightness: patch.brightness, color: patch.color, effect: patch.effect))
+        pending = pending.map { $0.merged(with: patch) } ?? patch
+        flush()
+    }
+
+    private func flush() {
+        guard !inFlight, let patch = pending else { return }
+        guard case .connected = connection else {
+            reconnectIfDropped()
+            return
+        }
+        pending = nil
+        inFlight = true
+        Task {
+            do {
+                try await link.write(HueCodec.encode(patch))
+                writeFinished(patch, error: nil)
+            } catch {
+                writeFinished(patch, error: error as? LinkError ?? .other(String(describing: error)))
+            }
+        }
+    }
+
+    private func writeFinished(_ patch: LightPatch, error: LinkError?) {
+        inFlight = false
+        let superseded = pending?.fields ?? []
+        let settled = patch.fields.subtracting(superseded)
+        if let error {
+            lastWriteError = error
+            for field in settled { target.clear(field) }
+            if error == .notPaired, let bulb = connection.bulb { connection = .needsPairing(bulb) }
+        } else {
+            for field in settled { scheduleExpiry(field) }
+        }
+        flush()
+    }
+
+    private func scheduleExpiry(_ field: LightPatch.Field) {
+        nextToken += 1
+        let token = nextToken
+        expiryTokens[field] = token
+        Task { [weak self, sleep] in
+            try? await sleep(Self.targetTimeout)
+            guard let self, self.expiryTokens[field] == token else { return }
+            self.expiryTokens[field] = nil
+            self.target.clear(field)
+        }
+    }
+
+    private func receive(_ state: LightState) {
+        reported = state
+        for field in target.fields where target.isConfirmed(field, by: state) {
+            target.clear(field)
+            expiryTokens[field] = nil
+        }
+    }
+
+    // MARK: Link events
+
+    private func connect(_ bulb: BulbID) {
+        connection = .connecting(bulb)
+        link.connect(bulb)
+    }
+
+    private func reconnectIfDropped() {
+        switch connection {
+        case let .idle(bulb), let .unreachable(bulb): connect(bulb)
+        default: break
+        }
+    }
+
+    private func handle(_ event: LinkEvent) {
+        switch event {
+        case .bluetooth(.on):
+            if let chosen { connect(chosen) } else { connection = .searching }
+        case .bluetooth(.off):
+            connection = .bluetoothOff
+        case .bluetooth(.unauthorized):
+            connection = .unauthorized
+        case let .discovered(id, name, rssi):
+            if let index = discovered.firstIndex(where: { $0.id == id }) {
+                discovered[index].name = name
+                discovered[index].rssi = rssi
+            } else {
+                discovered.append(DiscoveredBulb(id: id, name: name, rssi: rssi))
+            }
+        case let .connected(id):
+            guard id == chosen else { return }
+            connection = .connected(id)
+            flush()
+            Task { await readState(of: id) }
+        case let .state(data):
+            if let state = try? HueCodec.decodeState(data) { receive(state) }
+        case let .disconnected(id, error):
+            guard id == chosen else { return }
+            switch error {
+            case nil: connection = .idle(id)
+            case .notPaired: connection = .needsPairing(id)
+            case .unreachable, .other: connection = .unreachable(id)
+            }
+        }
+    }
+
+    private func readState(of bulb: BulbID) async {
+        do {
+            receive(try HueCodec.decodeState(try await link.readState()))
+        } catch LinkError.notPaired {
+            if connection.bulb == bulb { connection = .needsPairing(bulb) }
+        } catch {
+            // A failed first read leaves `reported` nil until the next notification.
+        }
+    }
+}
+
+extension LightPatch {
+    enum Field: CaseIterable, Hashable {
+        case isOn, brightness, color, effect
+    }
+
+    var fields: Set<Field> {
+        var fields = Set<Field>()
+        if isOn != nil { fields.insert(.isOn) }
+        if brightness != nil { fields.insert(.brightness) }
+        if color != nil { fields.insert(.color) }
+        if effect != nil { fields.insert(.effect) }
+        return fields
+    }
+
+    mutating func clear(_ field: Field) {
+        switch field {
+        case .isOn: isOn = nil
+        case .brightness: brightness = nil
+        case .color: color = nil
+        case .effect: effect = nil
+        }
+    }
+
+    func applied(to state: LightState) -> LightState {
+        var state = state
+        if let isOn { state.isOn = isOn }
+        if let brightness { state.brightness = brightness }
+        if let color { state.color = color }
+        if let effect { state.effect = effect.running }
+        return state
+    }
+
+    func isConfirmed(_ field: Field, by state: LightState) -> Bool {
+        switch field {
+        case .isOn: isOn == state.isOn
+        case .brightness: brightness == state.brightness
+        case .color: color.map { $0.isClose(to: state.color) } ?? false
+        case .effect: effect.map { $0.running == state.effect } ?? false
+        }
+    }
+}
+
+extension LightColor {
+    /// The bulb reports xy quantized and nudged into its gamut (measured: 0.675, 0.322 read back as 0.6744, 0.3212).
+    func isClose(to other: LightColor) -> Bool {
+        switch (self, other) {
+        case let (.white(a), .white(b)): a == b
+        case let (.xy(ax, ay), .xy(bx, by)): abs(ax - bx) < 0.005 && abs(ay - by) < 0.005
+        default: false
+        }
+    }
+}

@@ -1,0 +1,44 @@
+import Foundation
+
+/// A bulb's CoreBluetooth peripheral identifier. Stable per Mac, so it can be remembered.
+public struct BulbID: Hashable, Sendable, Codable, CustomStringConvertible {
+    public let uuid: UUID
+    public init(_ uuid: UUID) { self.uuid = uuid }
+    public var description: String { uuid.uuidString }
+}
+
+public enum BluetoothAvailability: Sendable, Equatable {
+    case on, off, unauthorized
+}
+
+public enum LinkError: Error, Sendable, Equatable {
+    /// The bulb refused an unbonded connection ("insufficient authentication" or "insufficient encryption").
+    case notPaired
+    case unreachable
+    case other(String)
+}
+
+public enum LinkEvent: Sendable, Equatable {
+    case bluetooth(BluetoothAvailability)
+    case discovered(BulbID, name: String, rssi: Int)
+    /// Emitted once the 0007 characteristic is found and notifying, so reads and writes can start.
+    case connected(BulbID)
+    /// A 0007 notification.
+    case state(Data)
+    /// `nil` error means the disconnect was requested.
+    case disconnected(BulbID, LinkError?)
+}
+
+@MainActor
+public protocol BulbLink: AnyObject {
+    var events: AsyncStream<LinkEvent> { get }
+    /// Power on Bluetooth and scan for bulbs advertising service FE0F.
+    func start()
+    /// Connects to a discovered bulb, or to a remembered one retrieved by identifier.
+    func connect(_ bulb: BulbID)
+    func disconnect()
+    /// Writes to 0007 with response.
+    func write(_ data: Data) async throws
+    /// Reads 0007.
+    func readState() async throws -> Data
+}
