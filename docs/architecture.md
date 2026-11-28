@@ -9,15 +9,21 @@ A Swift package, no Xcode project.
 ```
 Package.swift                 swift-tools 6.0, platform macOS 14
 Sources/BulbKit/              library: protocol, Bluetooth link, state store
+  LightState.swift            Brightness, Mireds, LightColor, Effect, LightState, LightPatch
   HueCodec.swift              pure encode/decode of the bulb's bytes
-  BulbLink.swift              CoreBluetooth adapter behind a protocol
+  BulbLink.swift              the link protocol, LinkEvent, LinkError, BulbID
+  CoreBluetoothLink.swift     CoreBluetooth adapter behind the protocol
   LightStore.swift            @Observable state owner, the only thing views talk to
+  Scenes.swift                LightScene and its UserDefaults storage
 Sources/Achroma/              executable: SwiftUI app, window and menu bar panel
+Sources/achroma-cli/          executable: drives a real bulb through LightStore, for testing without the UI
 Tests/BulbKitTests/           codec tests on captured bytes, store tests on a fake link
 scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app, ad-hoc codesign
 ```
 
 `bundle.sh` writes an `Info.plist` with `NSBluetoothAlwaysUsageDescription` and `LSUIElement` unset, so the app has a Dock icon and a window. macOS refuses Bluetooth to an unbundled binary that lacks this key, so the app is always run from the bundle.
+
+`achroma-cli` has no `Info.plist`. Run from a terminal, macOS attributes its Bluetooth use to the terminal app, which already holds the permission. Usage: `achroma-cli [--id <uuid>] scan | status | on | off | brightness <1-100> | white <kelvin> | color <x> <y> | effect <name> [speed] | effect stop`.
 
 ## Shapes considered
 
