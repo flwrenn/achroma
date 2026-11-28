@@ -1,0 +1,639 @@
+import BulbKit
+import SwiftUI
+
+// MARK: Live color
+
+/// Gives its content the light's look, ticking only while an effect runs and motion is allowed.
+struct LightTimeline<Content: View>: View {
+    let state: LightState?
+    @ViewBuilder let content: (LightLook) -> Content
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let animating = state?.isOn == true && state?.effect != nil && !reduceMotion
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating)) { context in
+            content(LightLook(state: state, date: context.date))
+        }
+    }
+}
+
+/// Where the orb sits, so the glow behind everything can center on it.
+struct OrbCenterKey: PreferenceKey {
+    static let defaultValue: Anchor<CGPoint>? = nil
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) { value = value ?? nextValue() }
+}
+
+extension View {
+    func reportsOrbCenter() -> some View { anchorPreference(key: OrbCenterKey.self, value: .center) { $0 } }
+
+    /// Lays the soft radial glow of the light behind the view, centered on the orb.
+    func glow(_ look: LightLook, spread: GlowSpread) -> some View {
+        backgroundPreferenceValue(OrbCenterKey.self) { anchor in
+            GeometryReader { proxy in
+                if let anchor {
+                    GlowLayer(look: look, spread: spread).position(proxy[anchor])
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+enum GlowSpread { case window, panel }
+
+private struct GlowLayer: View {
+    let look: LightLook
+    let spread: GlowSpread
+
+    var body: some View {
+        let c = look.color
+        ZStack {
+            switch spread {
+            case .window:
+                EllipticalGradient(stops: [.init(color: c.opacity(0.1), location: 0), .init(color: .clear, location: 0.8)])
+                    .frame(width: 1560, height: 1160)
+                EllipticalGradient(stops: [.init(color: c.opacity(0.42), location: 0), .init(color: c.opacity(0.14), location: 0.55), .init(color: .clear, location: 1)])
+                    .frame(width: 500, height: 460)
+            case .panel:
+                EllipticalGradient(stops: [.init(color: c.opacity(0.34), location: 0), .init(color: .clear, location: 0.7)])
+                    .frame(width: 520, height: 340)
+            }
+        }
+        .opacity(look.glow)
+        .animation(.easeOut(duration: 0.5), value: look.glow)
+    }
+}
+
+// MARK: Orb
+
+struct Orb: View {
+    let look: LightLook
+    let size: CGFloat
+    let name: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            OrbFace(look: look, size: size)
+        }
+        .buttonStyle(OrbPressStyle())
+        .reportsOrbCenter()
+        .accessibilityLabel(look.isOn ? "Turn \(name) off" : "Turn \(name) on")
+    }
+}
+
+private struct OrbFace: View {
+    let look: LightLook
+    let size: CGFloat
+
+    var body: some View {
+        let c = look.color
+        let lit = RadialGradient(
+            stops: [
+                .init(color: .white.opacity(0.9), location: 0),
+                .init(color: c, location: 0.36),
+                .init(color: c.opacity(0.8), location: 0.72),
+                .init(color: c.opacity(0.6), location: 1),
+            ],
+            center: UnitPoint(x: 0.38, y: 0.32), startRadius: 0, endRadius: size * 0.92
+        )
+        let off = RadialGradient(
+            stops: [.init(color: Theme.offOrbLight, location: 0), .init(color: Theme.offOrbDark, location: 0.72)],
+            center: UnitPoint(x: 0.38, y: 0.32), startRadius: 0, endRadius: size * 0.92
+        )
+        ZStack {
+            Circle().fill(off)
+                .overlay(Circle().strokeBorder(.white.opacity(0.06), lineWidth: 1))
+                .opacity(look.isOn ? 0 : 1)
+            Circle().fill(lit)
+                .colorMultiply(Color(white: 0.55 + 0.45 * look.glow))
+                .opacity(look.isOn ? 1 : 0)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: c.opacity(look.isOn ? 0.6 : 0), radius: size * 0.27 * look.glow)
+        .shadow(color: c.opacity(look.isOn ? 0.3 : 0), radius: size * 0.64 * look.glow)
+        .animation(.easeOut(duration: 0.5), value: look.isOn)
+    }
+}
+
+private struct OrbPressStyle: ButtonStyle {
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        let scale: CGFloat = reduceMotion ? 1 : configuration.isPressed ? 0.98 : hovering ? 1.025 : 1
+        configuration.label
+            .scaleEffect(scale)
+            .animation(.easeOut(duration: 0.25), value: scale)
+            .onHover { hovering = $0 }
+    }
+}
+
+// MARK: Sliders
+
+/// A horizontal track the user drags or steps with the arrow keys. `fraction` is 0...1.
+/// `inset` is how far from each edge 0 and 1 sit, so a thumb stays inside the track.
+struct DragTrack<Content: View>: View {
+    let fraction: Double
+    let inset: CGFloat
+    let label: String
+    let valueText: String
+    let onChange: (Double) -> Void
+    @ViewBuilder let content: (_ width: CGFloat) -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            content(proxy.size.width)
+                .contentShape(Rectangle())
+                .gesture(
+                    DragGesture(minimumDistance: 0).onChanged { drag in
+                        let usable = max(1, proxy.size.width - 2 * inset)
+                        onChange(min(max((drag.location.x - inset) / usable, 0), 1))
+                    }
+                )
+        }
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(.leftArrow) { step(-0.02) }
+        .onKeyPress(.rightArrow) { step(0.02) }
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue(valueText)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: _ = step(0.05)
+            case .decrement: _ = step(-0.05)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func step(_ delta: Double) -> KeyPress.Result {
+        onChange(min(max(fraction + delta, 0), 1))
+        return .handled
+    }
+}
+
+/// The brightness slider: a pill filled with the light color up to the value.
+struct BrightnessPill: View {
+    let brightness: Brightness
+    let look: LightLook
+    let height: CGFloat
+    let onChange: (Brightness) -> Void
+
+    var body: some View {
+        let fraction = (brightness.percent - 1) / 99
+        DragTrack(fraction: fraction, inset: 0, label: "Brightness", valueText: Describe.percent(brightness), onChange: { onChange(Brightness(percent: 1 + 99 * $0)) }) { width in
+            let cap = height / 2
+            let fill = cap + fraction * (width - cap)
+            ZStack(alignment: .leading) {
+                Theme.track
+                look.color.frame(width: fill)
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(Theme.base.opacity(0.4))
+                    .frame(width: 6, height: height * 0.44)
+                    .offset(x: max(fill - cap * 0.62 - 3, cap * 0.38))
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: height)
+        .shadow(color: look.color.opacity(look.isOn ? 0.25 : 0), radius: height * 0.34 * look.glow)
+    }
+}
+
+/// A gradient strip with a ring thumb: hue, color temperature, effect speed.
+struct GradientStrip: View {
+    enum Thumb { case ring, solid }
+
+    let fill: AnyShapeStyle
+    let fraction: Double
+    let height: CGFloat
+    let thumbSize: CGFloat
+    var thumb: Thumb = .ring
+    let label: String
+    let valueText: String
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        let inset = max(height, thumbSize) / 2
+        DragTrack(fraction: fraction, inset: inset, label: label, valueText: valueText, onChange: onChange) { width in
+            ZStack(alignment: .leading) {
+                Capsule().fill(fill).frame(height: height)
+                Group {
+                    switch thumb {
+                    case .ring:
+                        Circle().strokeBorder(Theme.text, lineWidth: thumbSize > 20 ? 3 : 2.5)
+                    case .solid:
+                        Circle().fill(Theme.text)
+                    }
+                }
+                .frame(width: thumbSize, height: thumbSize)
+                .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                .offset(x: inset - thumbSize / 2 + fraction * (width - 2 * inset))
+            }
+            .frame(maxHeight: .infinity)
+        }
+        .frame(height: max(height, thumbSize))
+    }
+}
+
+enum Strips {
+    static let kelvinRange = 2000.0...6500.0
+
+    static var temperature: AnyShapeStyle {
+        let stops = stride(from: 2000, through: 6500, by: 500).map { Color(ColorMath.rgb(kelvin: $0)) }
+        return AnyShapeStyle(LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing))
+    }
+
+    static var hue: AnyShapeStyle {
+        AnyShapeStyle(LinearGradient(colors: hueStops, startPoint: .leading, endPoint: .trailing))
+    }
+
+    static let hueStops = stride(from: 0.0, through: 360, by: 30).map { Color(HueSaturation(hue: $0.truncatingRemainder(dividingBy: 360), saturation: 1).rgb) }
+
+    static func kelvinFraction(_ state: LightState) -> Double {
+        guard case let .white(mireds) = state.color else { return (4000 - kelvinRange.lowerBound) / 4500 }
+        return min(max((Double(mireds.kelvin) - kelvinRange.lowerBound) / 4500, 0), 1)
+    }
+
+    static func kelvin(at fraction: Double) -> Int { Int(kelvinRange.lowerBound + fraction * 4500) }
+}
+
+struct TemperatureStrip: View {
+    let state: LightState
+    let height: CGFloat
+    let thumbSize: CGFloat
+    let onChange: (LightColor) -> Void
+
+    var body: some View {
+        GradientStrip(
+            fill: Strips.temperature, fraction: Strips.kelvinFraction(state), height: height, thumbSize: thumbSize,
+            label: "Color temperature", valueText: Describe.color(state.color),
+            onChange: { onChange(.white(Mireds(kelvin: Strips.kelvin(at: $0)))) }
+        )
+    }
+}
+
+struct HueStrip: View {
+    let state: LightState
+    let height: CGFloat
+    let thumbSize: CGFloat
+    let onChange: (LightColor) -> Void
+
+    var body: some View {
+        let current = state.color.hueSaturation
+        GradientStrip(
+            fill: Strips.hue, fraction: current.hue / 360, height: height, thumbSize: thumbSize,
+            label: "Color", valueText: Describe.name(current),
+            onChange: { fraction in
+                let saturation = current.saturation < 0.4 ? 0.85 : current.saturation
+                onChange(.color(HueSaturation(hue: min(fraction * 360, 359.9), saturation: saturation)))
+            }
+        )
+    }
+}
+
+struct SpeedSlider: View {
+    let running: RunningEffect
+    let onChange: (UInt8) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Slow").foregroundStyle(Theme.secondary)
+            GradientStrip(
+                fill: AnyShapeStyle(Theme.text.opacity(0.14)), fraction: Double(running.speed) / 255, height: 6, thumbSize: 18, thumb: .solid,
+                label: "Effect speed", valueText: "\(Int(Double(running.speed) / 255 * 100))%",
+                onChange: { onChange(UInt8(($0 * 255).rounded())) }
+            )
+            Text("Fast").foregroundStyle(Theme.secondary)
+        }
+        .font(.system(size: 12))
+    }
+}
+
+// MARK: Color wheel
+
+/// Hue around the rim, saturation toward the center, with a draggable knob.
+struct ColorWheel: View {
+    let point: HueSaturation
+    let onChange: (HueSaturation) -> Void
+    @State private var dragging: HueSaturation?
+
+    var body: some View {
+        let shown = dragging ?? point
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            let radius = side / 2
+            let angle = shown.hue * .pi / 180
+            ZStack {
+                Circle().fill(AngularGradient(colors: Strips.hueStops, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
+                Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: radius))
+                Circle().strokeBorder(.white.opacity(0.08), lineWidth: 1)
+                Circle()
+                    .fill(Color(shown.rgb))
+                    .overlay(Circle().strokeBorder(Theme.text, lineWidth: 3))
+                    .frame(width: 26, height: 26)
+                    .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
+                    .position(x: radius * (1 + shown.saturation * sin(angle)), y: radius * (1 - shown.saturation * cos(angle)))
+            }
+            .frame(width: side, height: side)
+            .contentShape(Circle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { drag in
+                        let dx = Double(drag.location.x - radius), dy = Double(drag.location.y - radius)
+                        let picked = HueSaturation(hue: atan2(dx, -dy) * 180 / .pi, saturation: hypot(dx, dy) / Double(radius))
+                        dragging = picked
+                        onChange(picked)
+                    }
+                    .onEnded { _ in dragging = nil }
+            )
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .focusable()
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
+            let (dh, ds): (Double, Double) = switch press.key {
+            case .leftArrow: (-5, 0)
+            case .rightArrow: (5, 0)
+            case .upArrow: (0, 0.05)
+            default: (0, -0.05)
+            }
+            onChange(HueSaturation(hue: point.hue + dh, saturation: point.saturation + ds))
+            return .handled
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Color")
+        .accessibilityValue("\(Describe.name(shown)), saturation \(Int(shown.saturation * 100))%")
+    }
+}
+
+// MARK: Mode picker
+
+enum LightMode: String, CaseIterable {
+    case color = "Color", white = "White"
+
+    init(_ color: LightColor) {
+        switch color {
+        case .white: self = .white
+        case .xy: self = .color
+        }
+    }
+}
+
+struct ModePicker: View {
+    @Binding var selection: LightMode
+    let compact: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(LightMode.allCases, id: \.self) { mode in
+                let selected = mode == selection
+                Button { selection = mode } label: {
+                    Text(mode.rawValue)
+                        .font(.system(size: compact ? 12 : 13, weight: .medium))
+                        .foregroundStyle(selected ? Theme.text : Theme.secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, compact ? 4 : 7)
+                        .background(RoundedRectangle(cornerRadius: compact ? 6 : 8).fill(selected ? Theme.segmentSelected : .clear))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(compact ? 2 : 3)
+        .background(RoundedRectangle(cornerRadius: compact ? 8 : 10).fill(Theme.segment))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Light mode")
+    }
+}
+
+// MARK: Rows
+
+struct HoverRow: ButtonStyle {
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(Rectangle())
+            .background(RoundedRectangle(cornerRadius: 8).fill(hovering || configuration.isPressed ? Theme.hover : .clear))
+            .onHover { hovering = $0 }
+    }
+}
+
+struct Swatch: View {
+    let rgb: RGB
+    let size: CGFloat
+    var selected = false
+
+    var body: some View {
+        let c = Color(rgb)
+        Circle()
+            .fill(c)
+            .frame(width: size, height: size)
+            .shadow(color: c.opacity(0.7), radius: 5)
+            .overlay {
+                if selected {
+                    Circle().strokeBorder(Theme.text, lineWidth: 1.5).padding(-3.5)
+                }
+            }
+    }
+}
+
+struct SceneList: View {
+    let scenes: [LightScene]
+    let state: LightState
+    let compact: Bool
+    let apply: (LightScene) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(scenes.enumerated()), id: \.element.id) { index, scene in
+                if index > 0 { Theme.rowDivider.frame(height: 1) }
+                let shown = scene.isShown(by: state)
+                Button { apply(scene) } label: {
+                    HStack(spacing: 10) {
+                        Text(scene.name)
+                            .fontWeight(shown ? .semibold : .regular)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(Describe.scene(scene.patch))
+                            .font(.system(size: 12))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.secondary)
+                            .lineLimit(1)
+                        Swatch(rgb: scene.swatch, size: compact ? 12 : 14, selected: shown)
+                    }
+                    .font(.system(size: compact ? 13 : 14))
+                    .foregroundStyle(Theme.text)
+                    .padding(.vertical, compact ? 7 : 10)
+                    .padding(.horizontal, compact ? 4 : 6)
+                }
+                .buttonStyle(HoverRow())
+                .accessibilityAddTraits(shown ? .isSelected : [])
+            }
+        }
+    }
+}
+
+/// The two-column effects list with its speed slider, shown while an effect runs.
+struct EffectsSection: View {
+    let state: LightState
+    let compact: Bool
+    let toggle: (Effect) -> Void
+    let setSpeed: (RunningEffect, UInt8) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 0) {
+                ForEach(Effect.ordered, id: \.self) { effect in
+                    let running = state.effect?.effect == effect
+                    Button { toggle(effect) } label: {
+                        HStack(spacing: 10) {
+                            EffectDot(effect: effect, speed: state.effect?.speed ?? Effect.defaultSpeed)
+                            Text(effect.name).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .font(.system(size: 13))
+                        .foregroundStyle(running ? Theme.text : Theme.secondary)
+                        .padding(.vertical, compact ? 6 : 8)
+                        .padding(.horizontal, compact ? 4 : 6)
+                    }
+                    .buttonStyle(HoverRow())
+                    .accessibilityAddTraits(running ? .isSelected : [])
+                }
+            }
+            if let running = state.effect {
+                SpeedSlider(running: running) { setSpeed(running, $0) }
+                    .padding(.top, compact ? 8 : 14)
+                    .padding(.horizontal, compact ? 4 : 6)
+                    .padding(.bottom, compact ? 6 : 0)
+            }
+        }
+    }
+}
+
+/// A small dot playing a preview of the effect. Still when motion is reduced.
+struct EffectDot: View {
+    let effect: Effect
+    let speed: UInt8
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { context in
+            Swatch(rgb: effect.preview(at: reduceMotion ? 8 : EffectClock.time(context.date, speed: speed)), size: 10)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: Small parts
+
+struct StatusLabel: View {
+    let text: String
+    let tone: Presentation.Tone
+    let look: LightLook
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dim = false
+
+    var body: some View {
+        HStack(spacing: 7) {
+            dot.frame(width: 7, height: 7)
+            Text(text)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(Theme.secondary)
+    }
+
+    @ViewBuilder private var dot: some View {
+        switch tone {
+        case .live:
+            let c = look.isOn ? look.color : Theme.secondary
+            Circle().fill(c).shadow(color: c.opacity(look.isOn ? 0.8 : 0), radius: 4)
+        case .pending:
+            Circle().strokeBorder(Theme.secondary, lineWidth: 1.5)
+                .opacity(dim ? 0.25 : 1)
+                .onAppear {
+                    guard !reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { dim = true }
+                }
+        case .problem:
+            Circle().fill(Theme.problem)
+        }
+    }
+}
+
+struct SectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(Theme.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct PowerSwitch: View {
+    let isOn: Bool
+    let look: LightLook
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Capsule()
+                .fill(isOn ? look.color : Theme.text.opacity(0.16))
+                .frame(width: 38, height: 22)
+                .overlay(alignment: isOn ? .trailing : .leading) {
+                    Circle().fill(isOn ? .white : Theme.text).frame(width: 18, height: 18).padding(2)
+                }
+                .animation(.easeOut(duration: 0.25), value: isOn)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Power")
+        .accessibilityValue(isOn ? "On" : "Off")
+    }
+}
+
+/// Plain text that brightens on hover, for quiet actions like "Open Achroma" and "Try again".
+struct TextLink: View {
+    let title: String
+    var size: CGFloat = 13
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: size))
+                .foregroundStyle(hovering ? Theme.text : Theme.secondary)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// A soft filled button for the few explicit actions in non-happy states.
+struct SoftButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(Theme.segmentSelected))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
