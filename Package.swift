@@ -6,10 +6,12 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [
         .library(name: "BulbKit", targets: ["BulbKit"]),
+        .executable(name: "Achroma", targets: ["Achroma"]),
         .executable(name: "achroma-cli", targets: ["achroma-cli"]),
     ],
     targets: [
         .target(name: "BulbKit"),
+        .executableTarget(name: "Achroma", dependencies: ["BulbKit"]),
         .executableTarget(name: "achroma-cli", dependencies: ["BulbKit"]),
         .testTarget(name: "BulbKitTests", dependencies: ["BulbKit"]),
     ]

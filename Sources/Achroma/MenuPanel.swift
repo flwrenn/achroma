@@ -1,0 +1,125 @@
+import AppKit
+import BulbKit
+import SwiftUI
+
+struct MenuPanel: View {
+    let scenes: [LightScene]
+    @Environment(LightStore.self) private var store
+    @Environment(Presence.self) private var presence
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var mode: LightMode = .white
+    @State private var scenesOpen = false
+    @State private var effectsOpen = false
+
+    var body: some View {
+        let presentation = Presentation(store: store)
+        LightTimeline(state: store.displayed) { look in
+            VStack(alignment: .leading, spacing: 0) {
+                switch presentation.stage {
+                case let .controls(state):
+                    controls(state, look, name: presentation.name)
+                case .choose:
+                    BulbChooser(compact: true)
+                case let .message(message):
+                    StageMessageView(message: message, name: presentation.name, compact: true)
+                }
+                if !presentation.isQuiet {
+                    StatusLabel(text: presentation.status, tone: presentation.tone, look: look)
+                        .padding(4)
+                        .padding(.top, 6)
+                }
+                HStack {
+                    Spacer()
+                    TextLink(title: "Open Achroma", action: openMainWindow)
+                }
+                .padding(.top, 10)
+                .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
+                .padding(.top, 6)
+            }
+            .padding(EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14))
+            .frame(width: 320)
+            .glow(look, spread: .panel)
+            .background(Theme.base)
+        }
+        .foregroundStyle(Theme.text)
+        .fontDesign(.rounded)
+        .preferredColorScheme(.dark)
+        .background(WindowBridge(onVisibilityChange: { presence.panelVisible = $0 }))
+        .onAppear { if let color = store.displayed?.color { mode = LightMode(color) } }
+        .onChange(of: store.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
+    }
+
+    private func controls(_ state: LightState, _ look: LightLook, name: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 11) {
+                Orb(look: look, size: 32, name: name) { store.togglePower() }
+                Text(name)
+                    .font(.system(size: 14, weight: .semibold))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                PowerSwitch(isOn: state.isOn, look: look) { store.togglePower() }
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 10) {
+                    BrightnessPill(brightness: state.brightness, look: look, height: 32) { store.adjustBrightness($0) }
+                    Text(Describe.percent(state.brightness))
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.secondary)
+                        .frame(minWidth: 30, alignment: .trailing)
+                }
+                .padding(.top, 12)
+                ModePicker(selection: $mode, compact: true)
+                    .padding(.top, 12)
+                Group {
+                    switch mode {
+                    case .color: HueStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
+                    case .white: TemperatureStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
+                    }
+                }
+                .padding(.top, 10)
+                disclosure("Scenes", isOpen: $scenesOpen) {
+                    SceneList(scenes: scenes, state: state, compact: true) { store.apply($0) }
+                }
+                .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
+                .padding(.top, 12)
+                disclosure("Effects", isOpen: $effectsOpen) {
+                    EffectsSection(state: state, compact: true, toggle: store.toggleEffect, setSpeed: { store.startEffect($0.effect, speed: $1) })
+                }
+            }
+            .opacity(state.isOn ? 1 : 0.5)
+        }
+    }
+
+    private func disclosure<Content: View>(_ title: String, isOpen: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : Theme.ease) { isOpen.wrappedValue.toggle() }
+            } label: {
+                HStack {
+                    Text(title).font(.system(size: 13, weight: .medium))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.secondary)
+                        .rotationEffect(.degrees(isOpen.wrappedValue ? 90 : 0))
+                }
+                .padding(.vertical, 7)
+                .padding(.horizontal, 4)
+            }
+            .buttonStyle(HoverRow())
+            .accessibilityValue(isOpen.wrappedValue ? "Expanded" : "Collapsed")
+            if isOpen.wrappedValue {
+                content().transition(.opacity)
+            }
+        }
+        .padding(.top, 4)
+        .clipped()
+    }
+
+    private func openMainWindow() {
+        openWindow(id: "main")
+        NSApp.activate()
+    }
+}
