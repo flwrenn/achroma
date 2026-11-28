@@ -4,6 +4,8 @@ A native macOS app for controlling Philips Hue Bluetooth bulbs directly from a M
 
 Achroma talks to the bulb over Bluetooth Low Energy with CoreBluetooth. It covers power, brightness, white color temperature, full color, and the bulb's built-in effects, from a main window and a menu bar panel.
 
+![Achroma's window: a glowing orb in the light's color, the white temperature strip, the brightness slider, and the scenes and effects sidebar](docs/screenshot.png)
+
 ## Status
 
 Early development. Tested against one LCA012 (Hue White and Color Ambiance) bulb on firmware 1.164.2.
@@ -50,3 +52,9 @@ The bulb exposes its controls under GATT service `932c32bd-0000-47a2-835a-a8d455
 All reads and writes require an encrypted, bonded connection. macOS rejects discovery of one unrelated characteristic, so discovery must be limited to the service above.
 
 Protocol details come from [HueBLE](https://github.com/flip-dots/HueBLE) (MIT) and were confirmed against a real bulb.
+
+## License
+
+[MIT](LICENSE).
+
+Achroma is an independent project, not affiliated with or endorsed by Philips or Signify. Philips Hue and Hue are trademarks of Signify.
