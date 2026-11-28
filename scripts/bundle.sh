@@ -1,0 +1,47 @@
+#!/bin/sh
+# Builds Achroma in release mode and wraps it into dist/Achroma.app with an ad-hoc signature.
+# macOS refuses Bluetooth to an unbundled binary, so the app always runs from this bundle.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+swift build -c release --product Achroma
+bin=$(swift build -c release --product Achroma --show-bin-path)/Achroma
+
+app=dist/Achroma.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp "$bin" "$app/Contents/MacOS/Achroma"
+
+cat > "$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>app.achroma.Achroma</string>
+	<key>CFBundleName</key>
+	<string>Achroma</string>
+	<key>CFBundleDisplayName</key>
+	<string>Achroma</string>
+	<key>CFBundleExecutable</key>
+	<string>Achroma</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Achroma uses Bluetooth to control your Hue light.</string>
+</dict>
+</plist>
+PLIST
+
+codesign --force --sign - "$app"
+echo "Built $root/$app"
