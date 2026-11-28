@@ -211,6 +211,8 @@ struct GradientStrip: View {
     let height: CGFloat
     let thumbSize: CGFloat
     var thumb: Thumb = .ring
+    /// Hidden while an effect drives the color, so the knob never contradicts the orb.
+    var showsThumb = true
     let label: String
     let valueText: String
     let onChange: (Double) -> Void
@@ -230,6 +232,7 @@ struct GradientStrip: View {
                 }
                 .frame(width: thumbSize, height: thumbSize)
                 .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                .opacity(showsThumb ? 1 : 0)
                 .offset(x: inset - thumbSize / 2 + fraction * (width - 2 * inset))
             }
             .frame(maxHeight: .infinity)
@@ -269,6 +272,7 @@ struct TemperatureStrip: View {
     var body: some View {
         GradientStrip(
             fill: Strips.temperature, fraction: Strips.kelvinFraction(state), height: height, thumbSize: thumbSize,
+            showsThumb: state.effect == nil,
             label: "Color temperature", valueText: Describe.color(state.color),
             onChange: { onChange(.white(Mireds(kelvin: Strips.kelvin(at: $0)))) }
         )
@@ -285,6 +289,7 @@ struct HueStrip: View {
         let current = state.color.hueSaturation
         GradientStrip(
             fill: Strips.hue, fraction: current.hue / 360, height: height, thumbSize: thumbSize,
+            showsThumb: state.effect == nil,
             label: "Color", valueText: Describe.name(current),
             onChange: { fraction in
                 let saturation = current.saturation < 0.4 ? 0.85 : current.saturation
@@ -317,6 +322,8 @@ struct SpeedSlider: View {
 /// Hue around the rim, saturation toward the center, with a draggable knob.
 struct ColorWheel: View {
     let point: HueSaturation
+    /// Hidden while an effect drives the color, so the knob never contradicts the orb.
+    var showsKnob = true
     let onChange: (HueSaturation) -> Void
     @State private var dragging: HueSaturation?
 
@@ -336,6 +343,7 @@ struct ColorWheel: View {
                     .frame(width: 26, height: 26)
                     .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
                     .position(x: radius * (1 + shown.saturation * sin(angle)), y: radius * (1 - shown.saturation * cos(angle)))
+                    .opacity(showsKnob || dragging != nil ? 1 : 0)
             }
             .frame(width: side, height: side)
             .contentShape(Circle())
@@ -472,6 +480,8 @@ struct SceneList: View {
                     .padding(.horizontal, compact ? 4 : 6)
                 }
                 .buttonStyle(HoverRow())
+                .accessibilityLabel(scene.name)
+                .accessibilityValue(Describe.scene(scene.patch))
                 .accessibilityAddTraits(shown ? .isSelected : [])
             }
         }
@@ -493,7 +503,9 @@ struct EffectsSection: View {
                     Button { toggle(effect) } label: {
                         HStack(spacing: 8) {
                             EffectDot(effect: effect, speed: state.effect?.speed ?? Effect.defaultSpeed)
-                            Text(effect.name).lineLimit(1)
+                            Text(effect.name)
+                                .lineLimit(1)
+                                .fixedSize()
                             Spacer(minLength: 0)
                         }
                         .font(.system(size: 13))
@@ -502,6 +514,7 @@ struct EffectsSection: View {
                         .padding(.horizontal, 4)
                     }
                     .buttonStyle(HoverRow())
+                    .accessibilityLabel(effect.name)
                     .accessibilityAddTraits(running ? .isSelected : [])
                 }
             }

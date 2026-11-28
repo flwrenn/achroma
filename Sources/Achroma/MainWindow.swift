@@ -120,7 +120,7 @@ struct MainWindow: View {
                 Group {
                     switch mode {
                     case .color:
-                        ColorWheel(point: state.color.hueSaturation) { store.adjustColor(.color($0)) }
+                        ColorWheel(point: state.color.hueSaturation, showsKnob: state.effect == nil) { store.adjustColor(.color($0)) }
                             .frame(width: 208, height: 208)
                     case .white:
                         VStack(spacing: 10) {
