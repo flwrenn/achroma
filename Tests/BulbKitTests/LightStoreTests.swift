@@ -252,6 +252,24 @@ struct LightStoreTests {
         #expect(link.connects.count == 3)
     }
 
+    @Test func bluetoothRestartKeepsAnIdleReleaseUntilTheAppReopens() async {
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { link.disconnects == 1 }
+        link.send(.disconnected(bulb, nil))
+        await eventually { store.connection == .idle(bulb) }
+
+        link.send(.bluetooth(.off))
+        link.send(.bluetooth(.on))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects == [bulb], "reclaimed the bulb while the app was closed")
+        #expect(store.connection == .idle(bulb))
+
+        store.setInUse(true)
+        #expect(link.connects == [bulb, bulb])
+    }
+
     @Test func reopeningBeforeTheDelayKeepsTheConnection() async {
         store.setInUse(false)
         await eventually { sleeper.isWaiting(for: .seconds(30)) }
