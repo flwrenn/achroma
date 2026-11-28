@@ -38,7 +38,7 @@ public final class LightStore {
     public var displayed: LightState? { reported.map(target.applied(to:)) }
 
     /// True once every intent has been written and the bulb has confirmed it or its target timed out.
-    public var isSettled: Bool { !inFlight && pending == nil && target.isEmpty }
+    public var isSettled: Bool { inFlight == nil && pending == nil && target.isEmpty }
 
     public static let targetTimeout: Duration = .seconds(2)
     public static let defaultIdleDisconnectDelay: Duration = .seconds(30)
@@ -52,7 +52,8 @@ public final class LightStore {
     private var chosen: BulbID?
     /// Intents collected while a write is in flight, sent as one write when it finishes.
     private var pending: LightPatch?
-    private var inFlight = false
+    /// The write the bulb has not acknowledged yet. Its values are not on the bulb, so nothing confirms them.
+    private var inFlight: LightPatch?
     /// Requested values not yet confirmed by the bulb, laid over `reported` in `displayed`.
     private var target = LightPatch()
     /// Each field's running expiry. A new intent or a newer expiry replaces the token, voiding the old timer.
@@ -135,13 +136,13 @@ public final class LightStore {
     }
 
     private func flush() {
-        guard !inFlight, let patch = pending else { return }
+        guard inFlight == nil, let patch = pending else { return }
         guard case .connected = connection else {
             reconnectIfDropped()
             return
         }
         pending = nil
-        inFlight = true
+        inFlight = patch
         Task {
             do {
                 try await link.write(HueCodec.encode(patch))
@@ -153,7 +154,7 @@ public final class LightStore {
     }
 
     private func writeFinished(_ patch: LightPatch, error: LinkError?) {
-        inFlight = false
+        inFlight = nil
         let superseded = pending?.fields ?? []
         let settled = patch.fields.subtracting(superseded)
         if let error {
@@ -180,8 +181,8 @@ public final class LightStore {
 
     private func receive(_ state: LightState) {
         reported = state
-        // A value still queued has not reached the bulb, so a fade passing through it confirms nothing.
-        let unsent = pending?.fields ?? []
+        // A value queued or unacknowledged has not reached the bulb, so a fade passing through it confirms nothing.
+        let unsent = (pending?.fields ?? []).union(inFlight?.fields ?? [])
         for field in target.fields.subtracting(unsent) where target.isConfirmed(field, by: state) {
             target.clear(field)
             expiryTokens[field] = nil
