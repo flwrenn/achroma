@@ -141,7 +141,8 @@ enum Describe {
     /// "4000K, 100%", "Candle, 50%".
     static func scene(_ patch: ScenePatch) -> String {
         let look: String? = switch patch.look {
-        case let .color(.white(mireds)): "\(mireds.kelvin)K"
+        // Mireds quantize 2200K to 2198K; a scene label reads better at the round number it was made from.
+        case let .color(.white(mireds)): "\(Int((Double(mireds.kelvin) / 100).rounded()) * 100)K"
         case let .color(color): name(color.hueSaturation)
         case let .effect(running): running.effect.name
         case nil: nil

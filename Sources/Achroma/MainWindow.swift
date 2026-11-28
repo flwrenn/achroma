@@ -50,6 +50,8 @@ struct MainWindow: View {
             .glow(look, spread: .window)
             .background(Theme.base.ignoresSafeArea())
         }
+        // The sidebar's width joins the minimum only once it has finished opening, so the animation is never clamped.
+        .frame(minWidth: Theme.mainMinWidth + (sidebarOpen && !sidebarAnimating ? Theme.sidebarWidth : 0), idealWidth: 680, minHeight: 600, idealHeight: 620)
         .foregroundStyle(Theme.text)
         .fontDesign(.rounded)
         .preferredColorScheme(.dark)
@@ -187,11 +189,6 @@ struct MainWindow: View {
         window.styleMask.insert(.fullSizeContentView)
         window.backgroundColor = NSColor(Theme.base)
         window.appearance = NSAppearance(named: .darkAqua)
-        window.contentMinSize = minimumSize(sidebarOpen: sidebarOpen)
-    }
-
-    private func minimumSize(sidebarOpen: Bool) -> NSSize {
-        NSSize(width: Theme.mainMinWidth + (sidebarOpen ? Theme.sidebarWidth : 0), height: 600)
     }
 
     /// Grows or shrinks the window by the sidebar's width, so the controls keep their width and stay centered.
@@ -202,7 +199,6 @@ struct MainWindow: View {
         frozenMainWidth = contentWidth - (sidebarOpen ? Theme.sidebarWidth : 0)
         sidebarAnimating = true
         sidebarOpen = opening
-        window.contentMinSize = minimumSize(sidebarOpen: false)
 
         var frame = window.frame
         frame.size.width += opening ? Theme.sidebarWidth : -Theme.sidebarWidth
@@ -212,7 +208,6 @@ struct MainWindow: View {
         let finish: @MainActor () -> Void = {
             frozenMainWidth = nil
             sidebarAnimating = false
-            window.contentMinSize = minimumSize(sidebarOpen: opening)
         }
         guard !reduceMotion else {
             window.setFrame(frame, display: true)
