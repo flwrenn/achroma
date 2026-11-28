@@ -72,12 +72,17 @@ struct MenuPanel: View {
                 .padding(.top, 12)
                 ModePicker(selection: $mode, compact: true)
                     .padding(.top, 12)
-                Group {
+                ZStack {
                     switch mode {
-                    case .color: HueStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
-                    case .white: TemperatureStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
+                    case .color:
+                        HueStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
+                            .transition(.modeSwap(.color, reduceMotion: reduceMotion))
+                    case .white:
+                        TemperatureStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
+                            .transition(.modeSwap(.white, reduceMotion: reduceMotion))
                     }
                 }
+                .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: mode)
                 .padding(.top, 10)
                 disclosure("Scenes", isOpen: $scenesOpen) {
                     SceneList(scenes: scenes, state: state, compact: true) { store.apply($0) }
