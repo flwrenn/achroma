@@ -239,7 +239,12 @@ public final class LightStore {
             bluetoothOn = availability == .on
             switch availability {
             case .on:
-                if let chosen { connect(chosen) } else { connection = .searching }
+                switch (chosen, inUse) {
+                case let (bulb?, true): connect(bulb)
+                // Released while the app is closed; reopening reconnects through setInUse(true).
+                case let (bulb?, false): connection = .idle(bulb)
+                case (nil, _): connection = .searching
+                }
             case .off:
                 connection = .bluetoothOff
             case .unauthorized:
