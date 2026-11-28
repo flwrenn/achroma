@@ -90,7 +90,8 @@ public final class LightStore {
 
     public func setPower(_ on: Bool) { enqueue(LightPatch(isOn: on)) }
     public func setBrightness(_ value: Brightness) { enqueue(LightPatch(brightness: value)) }
-    public func setColor(_ color: LightColor) { enqueue(LightPatch(color: color)) }
+    /// The bulb ends a running effect on any color write (measured), so the stop is sent and displayed at once.
+    public func setColor(_ color: LightColor) { enqueue(LightPatch(color: color, effect: .stop)) }
     public func startEffect(_ effect: Effect, speed: UInt8) { enqueue(LightPatch(effect: .start(effect, speed: speed))) }
     public func stopEffect() { enqueue(LightPatch(effect: .stop)) }
     public func apply(_ scene: LightScene) { enqueue(scene.patch.lightPatch) }

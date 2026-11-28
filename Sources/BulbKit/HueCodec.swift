@@ -85,9 +85,12 @@ public enum HueCodec {
         case let .start(effect, speed):
             record(Tag.effect, [effect.rawValue])
             record(Tag.effectSpeed, [speed])
-        case .stop:
+        case .stop where patch.color == nil:
             record(Tag.effect, [0])
-        case nil: break
+        case .stop, nil:
+            // A color write ends a running effect by itself. A stop record in the same write, in either
+            // order, reverts to the effect's base color instead (measured on the LCA012).
+            break
         }
         return out
     }
