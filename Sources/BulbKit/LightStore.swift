@@ -111,6 +111,10 @@ public final class LightStore {
         if chosen != nil { link.disconnect() }
         chosen = bulb
         reported = nil
+        // Intents and targets were meant for the previous bulb.
+        pending = nil
+        target = LightPatch()
+        expiryTokens = [:]
         defaults?.set(bulb.uuid.uuidString, forKey: Self.rememberedBulbKey)
         remember(name: discovered.first { $0.id == bulb }?.name)
         connect(bulb)
@@ -201,7 +205,9 @@ public final class LightStore {
 
     private func receive(_ state: LightState) {
         reported = state
-        for field in target.fields where target.isConfirmed(field, by: state) {
+        // A value still queued has not reached the bulb, so a fade passing through it confirms nothing.
+        let unsent = pending?.fields ?? []
+        for field in target.fields.subtracting(unsent) where target.isConfirmed(field, by: state) {
             target.clear(field)
             expiryTokens[field] = nil
         }

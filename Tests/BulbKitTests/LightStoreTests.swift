@@ -126,6 +126,34 @@ struct LightStoreTests {
         #expect(store.displayed?.brightness.raw == 0x69)
     }
 
+    @Test func fadePassingAQueuedValueDoesNotConfirmIt() async {
+        // Brightness 48 is on its way; the drag has already moved on to 93, which waits for that write.
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setBrightness(Brightness(raw: 93)!)
+
+        // The fade toward 48 passes 93 and then 62. Neither may move the slider off 93: 93 has not been sent.
+        notify(brightness: 93)
+        await eventually { store.reported?.brightness.raw == 93 }
+        notify(brightness: 62)
+        await eventually { store.reported?.brightness.raw == 62 }
+        #expect(store.displayed?.brightness.raw == 93)
+    }
+
+    @Test func switchingBulbsDropsTheOldBulbsQueuedIntents() async {
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setBrightness(Brightness(raw: 93)!)
+
+        let other = BulbID(UUID())
+        store.choose(other)
+        link.completeWrite(throwing: .unreachable)
+        link.send(.connected(other))
+        await eventually { store.connection == .connected(other) }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.writes == [hex("020130")], "the queued 93 was sent to the newly chosen bulb")
+    }
+
     @Test func targetClearsTwoSecondsAfterItsWriteCompletes() async {
         store.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
