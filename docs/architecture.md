@@ -1,0 +1,193 @@
+# Architecture
+
+Achroma controls one Philips Hue Bluetooth bulb from macOS. This document fixes the module boundaries and core types before the UI is built.
+
+## Build
+
+A Swift package, no Xcode project.
+
+```
+Package.swift                 swift-tools 6.0, platform macOS 14
+Sources/BulbKit/              library: protocol, Bluetooth link, state store
+  HueCodec.swift              pure encode/decode of the bulb's bytes
+  BulbLink.swift              CoreBluetooth adapter behind a protocol
+  LightStore.swift            @Observable state owner, the only thing views talk to
+Sources/Achroma/              executable: SwiftUI app, window and menu bar panel
+Tests/BulbKitTests/           codec tests on captured bytes, store tests on a fake link
+scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app, ad-hoc codesign
+```
+
+`bundle.sh` writes an `Info.plist` with `NSBluetoothAlwaysUsageDescription` and `LSUIElement` unset, so the app has a Dock icon and a window. macOS refuses Bluetooth to an unbundled binary that lacks this key, so the app is always run from the bundle.
+
+## Shapes considered
+
+| | One controller | Codec, link, store |
+|---|---|---|
+| Owner of light state | the controller, mixed with CoreBluetooth delegate code | `LightStore` only |
+| Testable without a bulb | no | codec on captured bytes, store on a fake link |
+| What views must know | CoreBluetooth error cases leak into views | `LightStore` intents and `DisplayedLight` |
+
+Chosen: codec, link, store. Each piece of state has one owner and views know only the store.
+
+## Core types (BulbKit)
+
+```swift
+public struct Brightness  // 1...254, the bulb's raw scale. Percent conversion lives here only.
+public struct Mireds      // 153...500. Kelvin conversion lives here only.
+
+public enum LightColor: Equatable, Codable {
+    case white(Mireds)
+    case xy(x: Double, y: Double)        // CIE 1931, 0...1
+}
+
+public enum Effect: UInt8, CaseIterable, Codable {
+    case candle = 1, fireplace = 2, prism = 3, sunrise = 9, sparkle = 10, opal = 11,
+         glisten = 12, sunset = 13, underwater = 14, cosmos = 15, sunbeam = 16, enchant = 17
+}
+
+public struct LightState: Equatable, Codable {
+    public var isOn: Bool
+    public var brightness: Brightness
+    public var color: LightColor
+    public var effect: RunningEffect?            // nil means no effect running
+}
+
+public struct RunningEffect: Equatable, Codable {
+    public var effect: Effect
+    public var speed: UInt8
+}
+
+/// A partial change. Every field optional; merging two patches keeps the later value per field.
+public struct LightPatch: Equatable {
+    public var isOn: Bool?
+    public var brightness: Brightness?
+    public var color: LightColor?
+    public var effect: EffectChange?             // .start(Effect, speed) or .stop
+    public var transition: Duration?
+    public func merged(with later: LightPatch) -> LightPatch
+}
+```
+
+## HueCodec (pure)
+
+Everything goes through characteristic `932c32bd-0007-…`, a list of TLV records `[tag, length, value…]`:
+
+| tag | field | value |
+|---|---|---|
+| 1 | on | 1 byte bool |
+| 2 | brightness | 1 byte |
+| 3 | color temperature | uint16 LE mireds |
+| 4 | color xy | uint16 LE x, uint16 LE y, each scaled by 0xFFFF |
+| 5 | transition | uint16 LE, units of 100 ms |
+| 6 | effect | 1 byte effect id, 0 stops |
+| 8 | effect speed | 1 byte |
+
+```swift
+enum HueCodec {
+    static func decodeState(_ bytes: Data) throws -> LightState
+    static func encode(_ patch: LightPatch) -> Data
+}
+```
+
+Unknown tags are skipped, never fatal. Fixtures captured from the real LCA012 bulb:
+
+| bytes | meaning |
+|---|---|
+| `01010102017d03022001` | on, brightness 125, white 288 mireds (3472K) |
+| `01010102017d0404a3ac3852` | on, brightness 125, xy (0.6744, 0.3212) |
+| `0101010201440404427e3d6a060101080180` | on, brightness 68, xy, candle at speed 128 |
+| `02013005020a00` | encode: brightness 48 over 1 s |
+
+## BulbLink (CoreBluetooth adapter)
+
+```swift
+protocol BulbLink: AnyObject {
+    var events: AsyncStream<LinkEvent> { get }
+    func start()                                  // power-on, retrieve remembered bulb or scan
+    func connect(_ bulb: BulbID)
+    func disconnect()
+    func write(_ data: Data) async throws         // to 0007, with response
+    func readState() async throws -> Data         // from 0007
+}
+
+enum LinkEvent {
+    case bluetooth(BluetoothAvailability)         // .on, .off, .unauthorized
+    case discovered(BulbID, name: String, rssi: Int)
+    case connected(BulbID)
+    case state(Data)                              // 0007 notification
+    case disconnected(BulbID, LinkError?)
+}
+
+enum LinkError { case notPaired, unreachable, other(String) }
+```
+
+Two facts the adapter owns, both found on the real bulb:
+
+- Service discovery must be limited to `932c32bd-0000-…`. Unfiltered discovery fails because macOS blocks one unrelated characteristic.
+- A read or write that fails with "insufficient authentication" or "insufficient encryption" maps to `LinkError.notPaired`. The UI answers it with the Make Discoverable steps.
+
+Scanning matches advertisements carrying service `FE0F`. The chosen bulb's CoreBluetooth identifier is remembered in `UserDefaults` and retrieved directly on later launches.
+
+## LightStore (the only state owner)
+
+```swift
+@MainActor @Observable final class LightStore {
+    private(set) var connection: Connection
+    private(set) var reported: LightState?        // last state the bulb sent
+    var displayed: LightState? { get }            // reported with the target overlay applied
+    private(set) var discovered: [DiscoveredBulb]
+
+    func setPower(_ on: Bool)
+    func setBrightness(_ value: Brightness)
+    func setColor(_ color: LightColor)
+    func startEffect(_ effect: Effect, speed: UInt8)
+    func stopEffect()
+    func apply(_ scene: Scene)
+    func choose(_ bulb: BulbID)
+}
+
+enum Connection: Equatable {
+    case bluetoothOff, unauthorized
+    case searching
+    case connecting(BulbID)
+    case connected(BulbID)
+    case needsPairing(BulbID)
+    case unreachable(BulbID)
+}
+```
+
+Write path, a small state machine:
+
+- `pending: LightPatch?` collects intents while a write is in flight. Each new intent merges into it.
+- `inFlight: Bool`. When a write finishes and `pending` is non-empty, the store sends `pending` as one write. A slider drag therefore costs one write per round trip, not one per mouse event.
+
+Target overlay: the bulb notifies intermediate values during fades (measured: a 1 s fade sent `5d`, `3e`, `30`, about every 400 ms). `displayed` applies the latest requested value per field over `reported`, and a field's target clears when `reported` matches it or 2 s after its write completed, whichever comes first. This keeps sliders from jumping back mid-drag.
+
+Connection lifetime: stay connected while the window or the menu bar panel is visible. Disconnect 30 s after both are closed, so the phone's Hue app can reach the bulb.
+
+## Scenes
+
+```swift
+struct Scene: Codable, Identifiable {
+    var id: UUID
+    var name: String
+    var patch: ScenePatch     // isOn, brightness, color or effect
+}
+```
+
+Stored as JSON in `UserDefaults`. First launch seeds Reading, Wind down, Focus, Night light, and Candlelight.
+
+## App (Achroma target)
+
+```swift
+@main struct AchromaApp: App {
+    @State var store = LightStore(link: CoreBluetoothLink())
+    var body: some Scene {
+        Window("Achroma", id: "main") { MainWindow() }
+        MenuBarExtra { Panel() } label: { BulbIcon() }
+            .menuBarExtraStyle(.window)
+    }
+}
+```
+
+Views read `store.displayed` and `store.connection`, and call store intents. No view imports CoreBluetooth.
