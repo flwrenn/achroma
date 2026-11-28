@@ -435,25 +435,9 @@ enum Motion {
 }
 
 extension AnyTransition {
-    /// The outgoing control drifts toward its own tab while the incoming one arrives from its tab's side.
-    /// Color is the left tab and White the right, so the motion follows the pill.
-    static func modeSwap(_ mode: LightMode, reduceMotion: Bool) -> AnyTransition {
-        guard !reduceMotion else { return .opacity }
-        let dx: CGFloat = mode == .color ? -32 : 32
-        return .modifier(active: ModeSwapEffect(hidden: 1, dx: dx), identity: ModeSwapEffect(hidden: 0, dx: dx))
-    }
-}
-
-private struct ModeSwapEffect: ViewModifier {
-    let hidden: Double
-    let dx: CGFloat
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(1 - hidden)
-            .scaleEffect(1 - 0.06 * hidden)
-            .offset(x: dx * hidden)
-            .blur(radius: 8 * hidden)
+    /// A plain cross-fade between the wheel and the strip; the mode picker's sliding pill carries the motion.
+    static func modeSwap(reduceMotion: Bool) -> AnyTransition {
+        AnyTransition.opacity.animation(reduceMotion ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.22))
     }
 }
 

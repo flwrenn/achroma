@@ -76,10 +76,10 @@ struct MenuPanel: View {
                     switch mode {
                     case .color:
                         HueStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
-                            .transition(.modeSwap(.color, reduceMotion: reduceMotion))
+                            .transition(.modeSwap(reduceMotion: reduceMotion))
                     case .white:
                         TemperatureStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
-                            .transition(.modeSwap(.white, reduceMotion: reduceMotion))
+                            .transition(.modeSwap(reduceMotion: reduceMotion))
                     }
                 }
                 .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: mode)
