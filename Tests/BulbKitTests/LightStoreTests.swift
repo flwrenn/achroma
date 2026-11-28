@@ -261,8 +261,9 @@ struct LightStoreTests {
         await eventually { store.connection == .idle(bulb) }
 
         link.send(.bluetooth(.off))
+        await eventually { store.connection == .bluetoothOff }
         link.send(.bluetooth(.on))
-        for _ in 0..<50 { await Task.yield() }
+        await eventually { store.connection != .bluetoothOff }
         #expect(link.connects == [bulb], "reclaimed the bulb while the app was closed")
         #expect(store.connection == .idle(bulb))
 
