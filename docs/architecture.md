@@ -101,10 +101,12 @@ Unknown tags are skipped, never fatal. Fixtures captured from the real LCA012 bu
 ## BulbLink (CoreBluetooth adapter)
 
 ```swift
-protocol BulbLink: AnyObject {
+struct BulbID: Hashable, Codable { let uuid: UUID }  // CoreBluetooth peripheral identifier
+
+@MainActor protocol BulbLink: AnyObject {         // main actor: the store calls it, CoreBluetooth delivers on the main queue
     var events: AsyncStream<LinkEvent> { get }
-    func start()                                  // power-on, retrieve remembered bulb or scan
-    func connect(_ bulb: BulbID)
+    func start()                                  // power-on, scan for FE0F
+    func connect(_ bulb: BulbID)                  // discovered or retrieved by identifier; waits for power-on
     func disconnect()
     func write(_ data: Data) async throws         // to 0007, with response
     func readState() async throws -> Data         // from 0007
@@ -113,12 +115,12 @@ protocol BulbLink: AnyObject {
 enum LinkEvent {
     case bluetooth(BluetoothAvailability)         // .on, .off, .unauthorized
     case discovered(BulbID, name: String, rssi: Int)
-    case connected(BulbID)
-    case state(Data)                              // 0007 notification
-    case disconnected(BulbID, LinkError?)
+    case connected(BulbID)                        // after 0007 is found and notifying
+    case state(Data)                              // 0007 notification, a full snapshot
+    case disconnected(BulbID, LinkError?)         // nil when the disconnect was requested
 }
 
-enum LinkError { case notPaired, unreachable, other(String) }
+enum LinkError: Error { case notPaired, unreachable, other(String) }
 ```
 
 Two facts the adapter owns, both found on the real bulb:
@@ -126,7 +128,7 @@ Two facts the adapter owns, both found on the real bulb:
 - Service discovery must be limited to `932c32bd-0000-…`. Unfiltered discovery fails because macOS blocks one unrelated characteristic.
 - A read or write that fails with "insufficient authentication" or "insufficient encryption" maps to `LinkError.notPaired`. The UI answers it with the Make Discoverable steps.
 
-Scanning matches advertisements carrying service `FE0F`. The chosen bulb's CoreBluetooth identifier is remembered in `UserDefaults` and retrieved directly on later launches.
+Scanning matches advertisements carrying service `FE0F`. The chosen bulb's CoreBluetooth identifier is remembered in `UserDefaults` by `LightStore.choose` and retrieved directly on later launches. The store owns the memory, so the link holds no preferences.
 
 ## LightStore (the only state owner)
 
@@ -136,14 +138,20 @@ Scanning matches advertisements carrying service `FE0F`. The chosen bulb's CoreB
     private(set) var reported: LightState?        // last state the bulb sent
     var displayed: LightState? { get }            // reported with the target overlay applied
     private(set) var discovered: [DiscoveredBulb]
+    private(set) var lastWriteError: LinkError?
+    var isSettled: Bool { get }                   // nothing pending, in flight, or awaiting confirmation
+
+    init(link: any BulbLink, defaults: UserDefaults? = .standard,
+         idleDisconnectDelay: Duration = .seconds(30), sleep: ... = Task.sleep)
 
     func setPower(_ on: Bool)
     func setBrightness(_ value: Brightness)
     func setColor(_ color: LightColor)
     func startEffect(_ effect: Effect, speed: UInt8)
     func stopEffect()
-    func apply(_ scene: Scene)
+    func apply(_ scene: LightScene)
     func choose(_ bulb: BulbID)
+    func setInUse(_ inUse: Bool)                  // the idle disconnect hook
 }
 
 enum Connection: Equatable {
@@ -153,8 +161,11 @@ enum Connection: Equatable {
     case connected(BulbID)
     case needsPairing(BulbID)
     case unreachable(BulbID)
+    case idle(BulbID)                             // released after the idle delay; the next intent reconnects
 }
 ```
+
+`sleep` is injected so tests fire the 2 s target timeout and the idle delay by hand. `defaults: nil` remembers no bulb, which the CLI uses.
 
 Write path, a small state machine:
 
@@ -163,17 +174,21 @@ Write path, a small state machine:
 
 Target overlay: the bulb notifies intermediate values during fades (measured: a 1 s fade sent `5d`, `3e`, `30`, about every 400 ms). `displayed` applies the latest requested value per field over `reported`, and a field's target clears when `reported` matches it or 2 s after its write completed, whichever comes first. This keeps sliders from jumping back mid-drag.
 
-Connection lifetime: stay connected while the window or the menu bar panel is visible. Disconnect 30 s after both are closed, so the phone's Hue app can reach the bulb.
+Connection lifetime: stay connected while the window or the menu bar panel is visible. Disconnect 30 s after both are closed, so the phone's Hue app can reach the bulb. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. The store then sits in `.idle(bulb)`, and an intent or `setInUse(true)` reconnects.
 
 ## Scenes
 
 ```swift
-struct Scene: Codable, Identifiable {
+struct LightScene: Codable, Identifiable {
     var id: UUID
     var name: String
-    var patch: ScenePatch     // isOn, brightness, color or effect
+    var patch: ScenePatch     // isOn, brightness, look: .color(LightColor) or .effect(RunningEffect)
 }
+
+struct SceneStorage { func load() -> [LightScene]; func save(_ scenes: [LightScene]) }
 ```
+
+Named `LightScene` rather than `Scene` because the app target imports SwiftUI, whose `Scene` protocol appears in `var body: some Scene`. A color look also stops any running effect.
 
 Stored as JSON in `UserDefaults`. First launch seeds Reading, Wind down, Focus, Night light, and Candlelight.
 
