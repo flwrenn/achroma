@@ -8,6 +8,8 @@ public struct DiscoveredBulb: Hashable, Sendable, Identifiable {
 }
 
 public enum Connection: Equatable, Sendable {
+    /// Bluetooth has not powered on yet. No connection is attempted until it does.
+    case bluetoothStarting(awaitingPermission: Bool)
     case bluetoothOff, unauthorized
     case searching
     case connecting(BulbID)
@@ -19,7 +21,7 @@ public enum Connection: Equatable, Sendable {
 
     public var bulb: BulbID? {
         switch self {
-        case .bluetoothOff, .unauthorized, .searching: nil
+        case .bluetoothStarting, .bluetoothOff, .unauthorized, .searching: nil
         case let .connecting(id), let .connected(id), let .needsPairing(id), let .unreachable(id), let .idle(id): id
         }
     }
@@ -28,7 +30,7 @@ public enum Connection: Equatable, Sendable {
 /// The only owner of light state. Views read `displayed` and `connection` and call intents.
 @MainActor @Observable
 public final class LightStore {
-    public private(set) var connection: Connection = .searching {
+    public private(set) var connection: Connection = .bluetoothStarting(awaitingPermission: false) {
         didSet { if connection != oldValue { linkLog.notice("connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)") } }
     }
     /// The last state the bulb sent.
@@ -55,6 +57,8 @@ public final class LightStore {
     private let sleep: @Sendable (Duration) async throws -> Void
 
     private var chosen: BulbID?
+    /// Connecting waits for this. Before it, the link has nothing to connect with.
+    private var bluetoothOn = false
     /// Intents collected while a write is in flight, sent as one write when it finishes.
     private var pending: LightPatch?
     private var inFlight = false
@@ -206,6 +210,7 @@ public final class LightStore {
     // MARK: Link events
 
     private func connect(_ bulb: BulbID) {
+        guard bluetoothOn else { return }
         connection = .connecting(bulb)
         link.connect(bulb)
     }
@@ -219,12 +224,18 @@ public final class LightStore {
 
     private func handle(_ event: LinkEvent) {
         switch event {
-        case .bluetooth(.on):
-            if let chosen { connect(chosen) } else { connection = .searching }
-        case .bluetooth(.off):
-            connection = .bluetoothOff
-        case .bluetooth(.unauthorized):
-            connection = .unauthorized
+        case let .bluetooth(availability):
+            bluetoothOn = availability == .on
+            switch availability {
+            case .on:
+                if let chosen { connect(chosen) } else { connection = .searching }
+            case .off:
+                connection = .bluetoothOff
+            case .unauthorized:
+                connection = .unauthorized
+            case let .pending(awaitingPermission):
+                connection = .bluetoothStarting(awaitingPermission: awaitingPermission)
+            }
         case let .discovered(id, name, rssi):
             if let index = discovered.firstIndex(where: { $0.id == id }) {
                 discovered[index].name = name

@@ -9,6 +9,8 @@ public struct BulbID: Hashable, Sendable, Codable, CustomStringConvertible {
 
 public enum BluetoothAvailability: Sendable, Equatable {
     case on, off, unauthorized
+    /// Not powered on yet: starting, resetting, or waiting for the user to answer macOS's Bluetooth permission dialog.
+    case pending(awaitingPermission: Bool)
 }
 
 public enum LinkError: Error, Sendable, Equatable {
@@ -32,9 +34,10 @@ public enum LinkEvent: Sendable, Equatable {
 @MainActor
 public protocol BulbLink: AnyObject {
     var events: AsyncStream<LinkEvent> { get }
-    /// Power on Bluetooth and scan for bulbs advertising service FE0F.
+    /// Power on Bluetooth and scan for bulbs advertising service FE0F. Reports `.bluetooth(.pending)` until Bluetooth is on.
     func start()
     /// Connects to a discovered bulb, or to a remembered one retrieved by identifier.
+    /// Only valid once `.bluetooth(.on)` arrived; earlier it reports the bulb unreachable.
     func connect(_ bulb: BulbID)
     func disconnect()
     /// Writes to 0007 with response.

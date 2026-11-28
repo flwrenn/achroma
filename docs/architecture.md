@@ -124,7 +124,7 @@ struct BulbID: Hashable, Codable { let uuid: UUID }  // CoreBluetooth peripheral
 }
 
 enum LinkEvent {
-    case bluetooth(BluetoothAvailability)         // .on, .off, .unauthorized
+    case bluetooth(BluetoothAvailability)         // .on, .off, .unauthorized, .pending(awaitingPermission:)
     case discovered(BulbID, name: String, rssi: Int)
     case connected(BulbID)                        // after 0007 is found and notifying
     case state(Data)                              // 0007 notification, a full snapshot
@@ -168,6 +168,7 @@ Scanning matches advertisements carrying service `FE0F`. The chosen bulb's CoreB
 }
 
 enum Connection: Equatable {
+    case bluetoothStarting(awaitingPermission: Bool)   // initial; nothing connects until Bluetooth is on
     case bluetoothOff, unauthorized
     case searching
     case connecting(BulbID)
@@ -177,6 +178,10 @@ enum Connection: Equatable {
     case idle(BulbID)                             // released after the idle delay; the next intent reconnects
 }
 ```
+
+The store owns waiting for Bluetooth. It asks the link to connect only after `.bluetooth(.on)`. Before that, `connection` is `.bluetoothStarting`, which the window shows as "Starting Bluetooth…" or, while macOS's permission check is undetermined, "Waiting for Bluetooth access". A rebuilt app gets a new ad-hoc signature, and macOS re-checks Bluetooth permission on its next launch; that check can stay pending until the user answers. The link used to park the connect silently in that state while the store showed "Connecting…", with no timeout running, so the window could say "Connecting…" forever.
+
+The link reports `.pending` at start and when Bluetooth resets, refuses `connect` while not powered on by reporting the bulb unreachable, and sends `cancelPeripheralConnection` only while powered on (CoreBluetooth rejects it otherwise with "API MISUSE"). Connection steps are logged under subsystem `app.achroma`, category `link`: `log show --predicate 'subsystem == "app.achroma"' --last 5m`.
 
 `retry` after `needsPairing` disconnects first, because a link the bulb refused can stay up and `connect` ignores a bulb it already holds. The requested drop then arrives while the store is `.connecting`, and the store reconnects instead of going idle.
 

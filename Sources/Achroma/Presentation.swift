@@ -12,6 +12,7 @@ struct Presentation {
 
     enum Message {
         case bluetoothOff, unauthorized
+        case bluetoothStarting, awaitingPermission
         case connecting
         case needsPairing
         case unreachable
@@ -33,6 +34,10 @@ struct Presentation {
         let controlsOr: (Message) -> Stage = { message in store.displayed.map(Stage.controls) ?? .message(message) }
         var alert: String?
         switch store.connection {
+        case .bluetoothStarting(awaitingPermission: true):
+            (status, tone, stage) = ("Waiting for Bluetooth access", .pending, .message(.awaitingPermission))
+        case .bluetoothStarting(awaitingPermission: false):
+            (status, tone, stage) = ("Starting Bluetooth…", .pending, controlsOr(.bluetoothStarting))
         case .bluetoothOff:
             (status, tone, stage) = ("Bluetooth is off", .problem, .message(.bluetoothOff))
         case .unauthorized:

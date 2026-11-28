@@ -107,7 +107,7 @@ func check(_ connection: Connection) throws {
     case .unauthorized: throw CLIError("this process is not allowed to use Bluetooth (System Settings > Privacy & Security > Bluetooth)")
     case let .needsPairing(bulb): throw CLIError("bulb \(bulb) is not paired with this Mac. Make it discoverable in the Hue app, then accept the macOS pairing prompt (see README).")
     case let .unreachable(bulb): throw CLIError("bulb \(bulb) is unreachable")
-    case .searching, .connecting, .connected, .idle: break
+    case .bluetoothStarting, .searching, .connecting, .connected, .idle: break
     }
 }
 
