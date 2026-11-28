@@ -15,6 +15,7 @@ Sources/BulbKit/              library: protocol, Bluetooth link, state store
   CoreBluetoothLink.swift     CoreBluetooth adapter behind the protocol
   LightStore.swift            @Observable state owner, the only thing views talk to
   Scenes.swift                LightScene and its UserDefaults storage
+  ColorMath.swift             wheel hue/saturation <-> CIE xy clamped to gamut C, xy and kelvin -> display RGB
 Sources/Achroma/              executable: SwiftUI app, window and menu bar panel
 Sources/achroma-cli/          executable: drives a real bulb through LightStore, for testing without the UI
 Tests/BulbKitTests/           codec tests on captured bytes, store tests on a fake link
@@ -149,6 +150,7 @@ Scanning matches advertisements carrying service `FE0F`. The chosen bulb's CoreB
     var displayed: LightState? { get }            // reported with the target overlay applied
     private(set) var discovered: [DiscoveredBulb]
     private(set) var lastWriteError: LinkError?
+    private(set) var bulbName: String?            // chosen bulb's advertised name, remembered in UserDefaults
     var isSettled: Bool { get }                   // nothing pending, in flight, or awaiting confirmation
 
     init(link: any BulbLink, defaults: UserDefaults? = .standard,
@@ -161,6 +163,7 @@ Scanning matches advertisements carrying service `FE0F`. The chosen bulb's CoreB
     func stopEffect()
     func apply(_ scene: LightScene)
     func choose(_ bulb: BulbID)
+    func retry()                                  // reconnect from unreachable, needsPairing, or idle
     func setInUse(_ inUse: Bool)                  // the idle disconnect hook
 }
 
@@ -174,6 +177,8 @@ enum Connection: Equatable {
     case idle(BulbID)                             // released after the idle delay; the next intent reconnects
 }
 ```
+
+`retry` after `needsPairing` disconnects first, because a link the bulb refused can stay up and `connect` ignores a bulb it already holds. The requested drop then arrives while the store is `.connecting`, and the store reconnects instead of going idle.
 
 `sleep` is injected so tests fire the 2 s target timeout and the idle delay by hand. `defaults: nil` remembers no bulb, which the CLI uses.
 

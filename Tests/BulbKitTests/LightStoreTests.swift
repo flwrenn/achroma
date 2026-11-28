@@ -196,4 +196,61 @@ struct LightStoreTests {
         for _ in 0..<50 { await Task.yield() }
         #expect(link.disconnects == 0)
     }
+
+    @Test func retryReconnectsAnUnreachableBulb() async {
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { store.connection == .unreachable(bulb) }
+        store.retry()
+        #expect(store.connection == .connecting(bulb))
+        link.send(.connected(bulb))
+        await eventually { store.connection == .connected(bulb) }
+    }
+
+    @Test func retryAfterPairingDropsTheRefusedLinkAndConnectsAgain() async {
+        link.send(.disconnected(bulb, .notPaired))
+        await eventually { store.connection == .needsPairing(bulb) }
+        store.retry()
+        #expect(link.disconnects == 1)
+        link.send(.disconnected(bulb, nil))
+        await eventually { link.connects.count == 3 }
+        #expect(store.connection == .connecting(bulb))
+        link.send(.connected(bulb))
+        await eventually { store.connection == .connected(bulb) }
+    }
+
+    @Test func retryDoesNothingWhileConnected() {
+        store.retry()
+        #expect(link.connects == [bulb])
+        #expect(store.connection == .connected(bulb))
+    }
+}
+
+@MainActor
+struct BulbNameTests {
+    @Test func chosenBulbNameIsRememberedAcrossLaunches() async {
+        let suite = "BulbNameTests-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let bulb = BulbID(UUID())
+
+        let link = FakeLink()
+        let store = LightStore(link: link, defaults: defaults)
+        #expect(store.bulbName == nil)
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -50))
+        await eventually { !store.discovered.isEmpty }
+        store.choose(bulb)
+        #expect(store.bulbName == "Desk lamp")
+
+        let relaunched = LightStore(link: FakeLink(), defaults: defaults)
+        #expect(relaunched.bulbName == "Desk lamp")
+    }
+
+    @Test func renamedBulbUpdatesTheName() async {
+        let link = FakeLink()
+        let store = LightStore(link: link, defaults: nil)
+        let bulb = BulbID(UUID())
+        store.choose(bulb)
+        link.send(.discovered(bulb, name: "Hue lamp", rssi: -60))
+        await eventually { store.bulbName == "Hue lamp" }
+    }
 }

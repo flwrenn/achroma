@@ -33,6 +33,8 @@ public final class LightStore {
     public private(set) var reported: LightState?
     public private(set) var discovered: [DiscoveredBulb] = []
     public private(set) var lastWriteError: LinkError?
+    /// The chosen bulb's advertised name, remembered so it shows before the bulb is seen again.
+    public private(set) var bulbName: String?
 
     /// `reported` with the latest requested value per field laid over it.
     public var displayed: LightState? { reported.map(target.applied(to:)) }
@@ -43,6 +45,7 @@ public final class LightStore {
     public static let targetTimeout: Duration = .seconds(2)
     public static let defaultIdleDisconnectDelay: Duration = .seconds(30)
     private static let rememberedBulbKey = "rememberedBulb"
+    private static let rememberedNameKey = "rememberedBulbName"
 
     private let link: any BulbLink
     private let defaults: UserDefaults?
@@ -82,6 +85,7 @@ public final class LightStore {
         link.start()
         if let remembered = defaults?.string(forKey: Self.rememberedBulbKey).flatMap(UUID.init(uuidString:)) {
             chosen = BulbID(remembered)
+            bulbName = defaults?.string(forKey: Self.rememberedNameKey)
             connect(BulbID(remembered))
         }
     }
@@ -102,7 +106,22 @@ public final class LightStore {
         chosen = bulb
         reported = nil
         defaults?.set(bulb.uuid.uuidString, forKey: Self.rememberedBulbKey)
+        remember(name: discovered.first { $0.id == bulb }?.name)
         connect(bulb)
+    }
+
+    /// Connects again after the bulb was unreachable or refused an unpaired connection.
+    public func retry() {
+        switch connection {
+        case let .unreachable(bulb), let .idle(bulb):
+            connect(bulb)
+        case let .needsPairing(bulb):
+            // The refused link can stay up, so drop it to make the bulb ask for pairing again.
+            link.disconnect()
+            connect(bulb)
+        default:
+            break
+        }
     }
 
     /// The idle disconnect hook. Call with `true` while a window or panel is visible, `false` when all are closed.
@@ -211,6 +230,7 @@ public final class LightStore {
             } else {
                 discovered.append(DiscoveredBulb(id: id, name: name, rssi: rssi))
             }
+            if id == chosen, name != bulbName { remember(name: name) }
         case let .connected(id):
             guard id == chosen else { return }
             connection = .connected(id)
@@ -221,11 +241,18 @@ public final class LightStore {
         case let .disconnected(id, error):
             guard id == chosen else { return }
             switch error {
-            case nil: connection = .idle(id)
+            case nil:
+                // The drop `retry` asked for arrives after its reconnect began.
+                if connection == .connecting(id), inUse { link.connect(id) } else { connection = .idle(id) }
             case .notPaired: connection = .needsPairing(id)
             case .unreachable, .other: connection = .unreachable(id)
             }
         }
+    }
+
+    private func remember(name: String?) {
+        bulbName = name
+        defaults?.set(name, forKey: Self.rememberedNameKey)
     }
 
     private func readState(of bulb: BulbID) async {
