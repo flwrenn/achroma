@@ -27,7 +27,8 @@ struct MenuPanel: View {
                 if !presentation.isQuiet {
                     HStack {
                         StatusLabel(text: presentation.status, tone: presentation.tone, look: look)
-                        if presentation.alert != nil {
+                        // The message stage carries its own Try again; this one is for controls kept on screen.
+                        if presentation.alert != nil, case .controls = presentation.stage {
                             Spacer()
                             TextLink(title: "Try again") { store.retry() }
                         }

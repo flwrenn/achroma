@@ -146,6 +146,11 @@ public final class LightStore {
         Task { [weak self, sleep, idleDisconnectDelay] in
             try? await sleep(idleDisconnectDelay)
             guard let self, self.idleToken == token, !self.inUse else { return }
+            // Settle on idle before the drop arrives: a drop seen while connecting reads as retry's own.
+            switch self.connection {
+            case let .connecting(bulb), let .connected(bulb): self.connection = .idle(bulb)
+            default: break
+            }
             self.link.disconnect()
         }
     }
