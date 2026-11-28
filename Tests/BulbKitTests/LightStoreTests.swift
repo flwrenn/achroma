@@ -138,6 +138,21 @@ struct LightStoreTests {
         #expect(store.displayed?.brightness.raw == 93)
     }
 
+    @Test func fadePassingAnUnacknowledgedValueDoesNotConfirmIt() async {
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setBrightness(Brightness(raw: 93)!)
+        link.completeWrite()
+        // 93 is now on its way, but the bulb has not acknowledged it and is still fading toward 48.
+        await eventually { link.writesWaiting == 1 && link.writes.count == 2 }
+
+        notify(brightness: 93)
+        await eventually { store.reported?.brightness.raw == 93 }
+        notify(brightness: 62)
+        await eventually { store.reported?.brightness.raw == 62 }
+        #expect(store.displayed?.brightness.raw == 93)
+    }
+
     @Test func switchingBulbsDropsTheOldBulbsQueuedIntents() async {
         store.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
