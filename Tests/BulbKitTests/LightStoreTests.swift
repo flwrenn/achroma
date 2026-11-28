@@ -233,6 +233,25 @@ struct LightStoreTests {
         await eventually { link.writes == [hex("02015a")] }
     }
 
+    @Test func idleReleaseDuringAConnectLetsReopeningReconnect() async {
+        // Hidden app: the bulb dropped, and a connect started (Bluetooth came back) just before the idle timer fired.
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { store.connection == .unreachable(bulb) }
+        store.setInUse(false)
+        store.retry()
+        #expect(store.connection == .connecting(bulb))
+
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { link.disconnects == 1 }
+        link.send(.disconnected(bulb, nil))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(store.connection == .idle(bulb), "stuck connecting after the idle release")
+
+        store.setInUse(true)
+        #expect(link.connects.count == 3)
+    }
+
     @Test func reopeningBeforeTheDelayKeepsTheConnection() async {
         store.setInUse(false)
         await eventually { sleeper.isWaiting(for: .seconds(30)) }
