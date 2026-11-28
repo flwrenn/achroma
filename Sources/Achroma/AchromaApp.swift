@@ -23,6 +23,7 @@ struct AchromaApp: App {
                 .environment(presence)
         }
         .defaultSize(width: 680, height: 620)
+        .windowResizability(.contentMinSize)
         .windowToolbarStyle(.unified(showsTitle: true))
 
         MenuBarExtra {

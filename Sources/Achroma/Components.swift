@@ -491,7 +491,7 @@ struct EffectsSection: View {
                 ForEach(Effect.ordered, id: \.self) { effect in
                     let running = state.effect?.effect == effect
                     Button { toggle(effect) } label: {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 8) {
                             EffectDot(effect: effect, speed: state.effect?.speed ?? Effect.defaultSpeed)
                             Text(effect.name).lineLimit(1)
                             Spacer(minLength: 0)
@@ -499,7 +499,7 @@ struct EffectsSection: View {
                         .font(.system(size: 13))
                         .foregroundStyle(running ? Theme.text : Theme.secondary)
                         .padding(.vertical, compact ? 6 : 8)
-                        .padding(.horizontal, compact ? 4 : 6)
+                        .padding(.horizontal, 4)
                     }
                     .buttonStyle(HoverRow())
                     .accessibilityAddTraits(running ? .isSelected : [])
