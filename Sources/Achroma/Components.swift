@@ -572,7 +572,6 @@ struct StatusLabel: View {
     let tone: Presentation.Tone
     let look: LightLook
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var dim = false
 
     var body: some View {
         HStack(spacing: 7) {
@@ -589,12 +588,16 @@ struct StatusLabel: View {
             let c = look.isOn ? look.color : Theme.secondary
             Circle().fill(c).shadow(color: c.opacity(look.isOn ? 0.8 : 0), radius: 4)
         case .pending:
-            Circle().strokeBorder(Theme.secondary, lineWidth: 1.5)
-                .opacity(dim ? 0.25 : 1)
-                .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { dim = true }
-                }
+            let ring = Circle().strokeBorder(Theme.secondary, lineWidth: 1.5)
+            if reduceMotion {
+                ring
+            } else {
+                // Scoped to the ring. A `withAnimation(.repeatForever)` here once swept the sidebar's launch layout
+                // into the same endless transaction, so the sidebar bounced for as long as the app ran.
+                ring.phaseAnimator([1.0, 0.25]) { content, opacity in
+                    content.opacity(opacity)
+                } animation: { _ in .easeInOut(duration: 0.6) }
+            }
         case .problem:
             Circle().fill(Theme.problem)
         }
