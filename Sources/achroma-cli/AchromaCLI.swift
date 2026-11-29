@@ -152,6 +152,7 @@ func run(_ invocation: Invocation) async throws {
     if case .status = invocation.command {} else {
         print("before: \(describe(before))")
         guard try await poll(for: .seconds(5), { store.isSettled ? true : nil }) != nil else { throw CLIError("the bulb did not settle within 5 s") }
+        try check(store.connection)
         if let error = store.lastWriteError { throw CLIError("write failed: \(error)") }
         print("after:  \(describe(store.reported ?? before))")
     }
