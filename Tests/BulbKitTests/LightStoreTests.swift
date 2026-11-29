@@ -179,6 +179,25 @@ struct LightStoreTests {
         #expect(store.displayed?.brightness.raw == 93)
     }
 
+    @Test func returningToTheReportedValueWaitsForTheBulbToConfirmIt() async {
+        // Measured on the bulb: both acknowledgements arrive before any notification, so when the return to 125 is
+        // acknowledged the last report still says 125. The bulb then reports a dip (93 to 98) and comes back.
+        store.setBrightness(Brightness(raw: 65)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setBrightness(Brightness(raw: 125)!)
+        link.completeWrite()
+        await eventually { link.writesWaiting == 1 && link.writes.count == 2 }
+        link.completeWrite()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!store.isSettled, "a report older than the write confirmed it")
+
+        notify(brightness: 116)
+        await eventually { store.reported?.brightness.raw == 116 }
+        #expect(store.displayed?.brightness.raw == 125)
+        notify(brightness: 125)
+        await eventually { store.isSettled }
+    }
+
     @Test func switchingBulbsDropsTheOldBulbsQueuedIntents() async {
         store.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
