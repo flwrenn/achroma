@@ -628,15 +628,15 @@ struct Swatch: View {
 
 struct SceneList: View {
     let scenes: [LightScene]
-    let state: LightState
     let compact: Bool
+    let isShown: (LightScene) -> Bool
     let apply: (LightScene) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(scenes.enumerated()), id: \.element.id) { index, scene in
                 if index > 0 { Theme.rowDivider.frame(height: 1) }
-                let shown = scene.isShown(by: state)
+                let shown = isShown(scene)
                 Button { apply(scene) } label: {
                     HStack(spacing: 10) {
                         Text(scene.name)

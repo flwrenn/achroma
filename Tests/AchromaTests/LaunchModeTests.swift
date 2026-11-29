@@ -49,4 +49,25 @@ struct SimulationTests {
         #expect(store.lights.map { $0.reported?.isOn } == [true, false, true])
         #expect(store.nearby.map(\.name) == ["Floor lamp", "Hue white lamp"])
     }
+
+    @Test func allLightsShowsASceneOnlyOnceEveryLightDoes() async throws {
+        let store = Simulation.store(lights: 3, defaults: nil, connectDelay: .zero)
+        func wait(until done: () -> Bool) async {
+            for _ in 0..<2000 where !done() { try? await Task.sleep(for: .milliseconds(1)) }
+        }
+        await wait { store.lights.allSatisfy { $0.reported != nil } }
+        let scene = SceneStorage.seeds[0]
+        let all = try #require(store.target(for: .all))
+        // Bedside starts off. The two lights that are on take the scene, so the aggregate state matches it.
+        let lit = try [0, 2].map { try #require(store.target(for: .light(store.lights[$0].id))) }
+
+        for light in lit { light.apply(scene) }
+        await wait { lit.allSatisfy(\.isSettled) }
+        #expect(lit.allSatisfy { $0.shows(scene) })
+        #expect(!all.shows(scene), "the light that is off does not show the scene")
+
+        all.apply(scene)
+        await wait { all.isSettled }
+        #expect(all.shows(scene))
+    }
 }

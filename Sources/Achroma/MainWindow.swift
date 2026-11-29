@@ -196,7 +196,7 @@ struct MainWindow: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle("Scenes").padding(.bottom, 6)
                 if let state {
-                    SceneList(scenes: scenes, state: state, compact: false) { store.target?.apply($0) }
+                    SceneList(scenes: scenes, compact: false, isShown: { store.target?.shows($0) ?? false }) { store.target?.apply($0) }
                     SectionTitle("Effects").padding(.top, 24).padding(.bottom, 6)
                     EffectsSection(state: state, compact: false, toggle: { store.target?.toggleEffect($0) }, setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
                 } else {

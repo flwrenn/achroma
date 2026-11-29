@@ -109,7 +109,7 @@ struct MenuPanel: View {
                 .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: mode)
                 .padding(.top, 10)
                 disclosure("Scenes", isOpen: $scenesOpen) {
-                    SceneList(scenes: scenes, state: state, compact: true) { store.target?.apply($0) }
+                    SceneList(scenes: scenes, compact: true, isShown: { store.target?.shows($0) ?? false }) { store.target?.apply($0) }
                 }
                 .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
                 .padding(.top, 12)

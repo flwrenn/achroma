@@ -7,6 +7,12 @@ extension LightTarget {
 
     var onCount: Int { lights.count { $0.displayed?.isOn == true } }
 
+    /// Whether every member shows the scene. The aggregate state leaves out the members that are off.
+    func shows(_ scene: LightScene) -> Bool {
+        let states = lights.compactMap(\.displayed)
+        return !states.isEmpty && states.allSatisfy(scene.isShown)
+    }
+
     func adjustBrightness(_ value: Brightness) {
         turnOnIfOff()
         setBrightness(value)
