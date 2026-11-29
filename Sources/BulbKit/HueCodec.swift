@@ -22,9 +22,16 @@ public enum HueCodec {
     private static let xyScale = Double(UInt16.max)
 
     public static func decodeState(_ bytes: Data) throws -> LightState {
-        var isOn: Bool?
-        var brightness: Brightness?
-        var color: LightColor?
+        let patch = try decodePatch(bytes)
+        guard let isOn = patch.isOn else { throw DecodeError.missingField("on") }
+        guard let brightness = patch.brightness else { throw DecodeError.missingField("brightness") }
+        guard let color = patch.color else { throw DecodeError.missingField("color") }
+        return LightState(isOn: isOn, brightness: brightness, color: color, effect: patch.effect?.running)
+    }
+
+    /// The fields the records carry, as a bulb reads a write. An effect id that names no effect reads as a stop.
+    public static func decodePatch(_ bytes: Data) throws -> LightPatch {
+        var patch = LightPatch()
         var effectID: UInt8?
         var speed: UInt8?
 
@@ -35,17 +42,20 @@ public enum HueCodec {
             switch tag {
             case Tag.on:
                 try requireCount(1)
-                isOn = value[0] != 0
+                patch.isOn = value[0] != 0
             case Tag.brightness:
                 try requireCount(1)
-                brightness = Brightness(clamping: Int(value[0]))
+                patch.brightness = Brightness(clamping: Int(value[0]))
             case Tag.mireds:
                 try requireCount(2)
                 let mireds = uint16(value, 0)
-                if mireds != .max { color = .white(Mireds(clamping: Int(mireds))) }
+                if mireds != .max { patch.color = .white(Mireds(clamping: Int(mireds))) }
             case Tag.xy:
                 try requireCount(4)
-                color = .xy(x: Double(uint16(value, 0)) / xyScale, y: Double(uint16(value, 2)) / xyScale)
+                patch.color = .xy(x: Double(uint16(value, 0)) / xyScale, y: Double(uint16(value, 2)) / xyScale)
+            case Tag.transition:
+                try requireCount(2)
+                patch.transition = .milliseconds(100 * Int(uint16(value, 0)))
             case Tag.effect:
                 try requireCount(1)
                 effectID = value[0]
@@ -57,13 +67,18 @@ public enum HueCodec {
             }
         }
 
-        guard let isOn else { throw DecodeError.missingField("on") }
-        guard let brightness else { throw DecodeError.missingField("brightness") }
-        guard let color else { throw DecodeError.missingField("color") }
-        let effect = effectID.flatMap(Effect.init(rawValue:)).map {
-            RunningEffect(effect: $0, speed: speed ?? Effect.defaultSpeed)
+        if let effectID {
+            patch.effect = Effect(rawValue: effectID).map { .start($0, speed: speed ?? Effect.defaultSpeed) } ?? .stop
         }
-        return LightState(isOn: isOn, brightness: brightness, color: color, effect: effect)
+        return patch
+    }
+
+    /// The full snapshot a bulb in this state notifies.
+    public static func encode(_ state: LightState) -> Data {
+        encode(LightPatch(
+            isOn: state.isOn, brightness: state.brightness, color: state.color,
+            effect: state.effect.map { .start($0.effect, speed: $0.speed) }
+        ))
     }
 
     public static func encode(_ patch: LightPatch) -> Data {

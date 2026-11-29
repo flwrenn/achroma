@@ -54,6 +54,31 @@ struct HueCodecTests {
         try expectXY(state.color, 0.675, 0.322)
     }
 
+    @Test func encodesAStateAsTheSnapshotTheBulbSends() throws {
+        let white = LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!))
+        #expect(HueCodec.encode(white) == hex("01010102017d03022001"))
+
+        let candle = hex("0101010201440404427e3d6a060101080180")
+        #expect(HueCodec.encode(try HueCodec.decodeState(candle)) == candle)
+
+        let off = LightState(isOn: false, brightness: Brightness(raw: 64)!, color: .xy(x: 0.2, y: 0.3))
+        let decoded = try HueCodec.decodeState(HueCodec.encode(off))
+        #expect(!decoded.isOn)
+        #expect(decoded.brightness.raw == 64)
+        #expect(decoded.effect == nil)
+        try expectXY(decoded.color, 0.2, 0.3)
+    }
+
+    @Test func decodesEveryFieldTheEncoderWrites() throws {
+        let patch = LightPatch(isOn: false, brightness: Brightness(raw: 48)!, color: .white(Mireds(250)!), transition: .milliseconds(400))
+        #expect(try HueCodec.decodePatch(HueCodec.encode(patch)) == patch)
+
+        let start = LightPatch(effect: .start(.prism, speed: 200))
+        #expect(try HueCodec.decodePatch(HueCodec.encode(start)) == start)
+        #expect(try HueCodec.decodePatch(hex("060100")) == LightPatch(effect: .stop))
+        #expect(try HueCodec.decodePatch(Data()) == LightPatch())
+    }
+
     @Test func skipsUnknownTags() throws {
         // tag 0x42 with 3 bytes of payload, then tag 7 with 1 byte, wrapped around a known state
         let state = try HueCodec.decodeState(hex("4203aabbcc01010102017d0701ff03022001"))
