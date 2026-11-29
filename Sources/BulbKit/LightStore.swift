@@ -31,7 +31,10 @@ public enum Connection: Equatable, Sendable {
 @MainActor @Observable
 public final class LightStore {
     public private(set) var connection: Connection = .bluetoothStarting(awaitingPermission: false) {
-        didSet { if connection != oldValue { linkLog.notice("connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)") } }
+        didSet {
+            if connection != oldValue { linkLog.notice("connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)") }
+            if case .connected = connection {} else { reportedIsCurrent = false }
+        }
     }
     /// The last state the bulb sent.
     public private(set) var reported: LightState?
@@ -71,6 +74,10 @@ public final class LightStore {
     private var nextToken = 0
     private var inUse = true
     private var idleToken = 0
+    /// Whether `reported` came from the present connection. It turns false whenever the connection is not up.
+    private var reportedIsCurrent = false
+    /// Intents held by `whenCurrent` until the bulb reports on the new connection.
+    private var awaitingReport: [@MainActor () -> Void] = []
 
     /// - Parameter defaults: where the chosen bulb is remembered. `nil` remembers nothing.
     public init(
@@ -107,12 +114,24 @@ public final class LightStore {
     public func stopEffect() { enqueue(LightPatch(effect: .stop)) }
     public func apply(_ scene: LightScene) { enqueue(scene.patch.lightPatch) }
 
+    /// Runs an intent whose outcome depends on the bulb's present state, such as a power toggle.
+    ///
+    /// After an idle release or a drop, `reported` is the last state seen, and the phone may have changed the bulb
+    /// since. Deciding a toggle on it would send the bulb the state it is already in. The intent therefore waits
+    /// for the first report of the new connection. Like a queued write, it is kept until then.
+    public func whenCurrent(_ intent: @escaping @MainActor () -> Void) {
+        guard !reportedIsCurrent else { return intent() }
+        awaitingReport.append(intent)
+        reconnectIfDropped()
+    }
+
     public func choose(_ bulb: BulbID) {
         guard bulb != chosen else { return }
         if chosen != nil { link.disconnect() }
         chosen = bulb
         reported = nil
         // Intents and targets were meant for the previous bulb.
+        awaitingReport = []
         pending = nil
         target = LightPatch()
         expiryTokens = [:]
@@ -221,6 +240,12 @@ public final class LightStore {
         for field in target.fields.subtracting(unsent) where target.isConfirmed(field, by: state) {
             target.clear(field)
             expiryTokens[field] = nil
+        }
+        if case .connected = connection, !reportedIsCurrent {
+            reportedIsCurrent = true
+            let waiting = awaitingReport
+            awaitingReport = []
+            for intent in waiting { intent() }
         }
     }
 

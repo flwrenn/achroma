@@ -169,6 +169,7 @@ The chosen bulb's CoreBluetooth identifier is remembered in `UserDefaults` by `L
     func choose(_ bulb: BulbID)
     func retry()                                  // reconnect from unreachable, needsPairing, or idle
     func setInUse(_ inUse: Bool)                  // the idle disconnect hook
+    func whenCurrent(_ intent: @escaping () -> Void)   // run once `reported` is from the present connection
 }
 
 enum Connection: Equatable {
@@ -204,6 +205,8 @@ Target overlay: the bulb notifies intermediate values during fades (measured: a 
 Measured on the bulb with no transition in the write: the acknowledgement arrives 34 to 60 ms after the write, the first notification 120 to 400 ms after it, and the final value 510 to 790 ms after it. In 10 of 10 writes that changed the light, the acknowledgement came before every notification. So at the moment a write is acknowledged, `reported` is always older than the write, and it must not confirm the target. A brightness of 42 followed at once by the old 102 was reported as 93, 96, or 98 and then 102, so confirming from the old report would show that dip. A write that changes nothing gets no notification, and its target clears at the 2 s timeout.
 
 Connection lifetime: stay connected while the window or the menu bar panel is visible. Disconnect 30 s after both are closed, so the phone's Hue app can reach the bulb. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. The store then sits in `.idle(bulb)`, and an intent or `setInUse(true)` reconnects.
+
+State from before a release: `reported` survives an idle release or a drop, so the controls stay on screen, but the phone or a Hue automation may have changed the bulb since. An intent that decides from the state, a power toggle or "turn on if off", would then send the bulb the state it is already in. Such intents go through `whenCurrent`, which runs them at once while connected and otherwise holds them until the first report of the new connection. Values a control sets outright (a brightness, a color) are queued at once as before, so a slider still follows the pointer.
 
 ## Scenes
 
