@@ -140,7 +140,14 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
     }
 
     private func fail(_ peripheral: CBPeripheral, _ error: (any Error)?, fallback: LinkError) {
+        guard session(of: peripheral) != nil else { return }
         end(peripheral.identifier, error: error.map(Self.linkError) ?? fallback)
+    }
+
+    /// The session a delegate callback belongs to: the one holding this very peripheral object.
+    private func session(of peripheral: CBPeripheral) -> Session? {
+        guard let session = sessions[peripheral.identifier], session.peripheral === peripheral else { return nil }
+        return session
     }
 
     private func applyScanning() {
@@ -208,7 +215,7 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        guard case .connecting? = sessions[peripheral.identifier]?.stage else {
+        guard case .connecting? = session(of: peripheral)?.stage else {
             linkLog.notice("didConnect \(peripheral.identifier, privacy: .public) ignored: no matching connecting session")
             return
         }
@@ -225,7 +232,7 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
     public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
         if cancelling.remove(peripheral.identifier) != nil {
             linkLog.notice("previous link to \(peripheral.identifier, privacy: .public) closed")
-            if case .connecting? = sessions[peripheral.identifier]?.stage { central.connect(peripheral) }
+            if case .connecting? = session(of: peripheral)?.stage { central.connect(peripheral) }
             return
         }
         fail(peripheral, error, fallback: .unreachable)
@@ -253,14 +260,14 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: (any Error)?) {
         linkLog.notice("didUpdateNotificationState \(peripheral.identifier, privacy: .public) error=\(String(describing: error), privacy: .public)")
-        guard case .connecting? = sessions[peripheral.identifier]?.stage else { return }
+        guard case .connecting? = session(of: peripheral)?.stage else { return }
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         sessions[peripheral.identifier]?.stage = .ready(characteristic)
         continuation.yield(.connected(BulbID(peripheral.identifier)))
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
-        guard let session = sessions[peripheral.identifier], case .ready = session.stage else { return }
+        guard let session = session(of: peripheral), case .ready = session.stage else { return }
         if let read = session.pendingRead {
             sessions[peripheral.identifier]?.pendingRead = nil
             if let error { read.resume(throwing: Self.linkError(error)) } else { read.resume(returning: characteristic.value ?? Data()) }
@@ -270,7 +277,7 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
     }
 
     public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?) {
-        guard let write = sessions[peripheral.identifier]?.pendingWrite else { return }
+        guard let write = session(of: peripheral)?.pendingWrite else { return }
         sessions[peripheral.identifier]?.pendingWrite = nil
         if let error { write.resume(throwing: Self.linkError(error)) } else { write.resume() }
     }
