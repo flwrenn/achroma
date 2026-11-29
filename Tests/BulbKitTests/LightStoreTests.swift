@@ -281,6 +281,18 @@ struct LightStoreTests {
         #expect(store.displayed?.isOn == true)
     }
 
+    @Test func aLaterSuccessfulWriteClearsTheWriteError() async {
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        link.completeWrite(throwing: .other("refused"))
+        await eventually { store.lastWriteError == .other("refused") }
+
+        store.setBrightness(Brightness(raw: 93)!)
+        await eventually { link.writesWaiting == 1 }
+        link.completeWrite()
+        await eventually { store.lastWriteError == nil }
+    }
+
     @Test func notPairedDisconnectAsksForPairing() async {
         link.send(.disconnected(bulb, .notPaired))
         await eventually { store.connection == .needsPairing(bulb) }
