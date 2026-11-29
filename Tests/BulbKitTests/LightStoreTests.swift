@@ -12,11 +12,16 @@ final class FakeLink: BulbLink {
     private(set) var disconnects = 0
     private var writeWaiters: [CheckedContinuation<Void, any Error>] = []
     private var ready = false
+    private var powered = false
 
     init() { (events, continuation) = AsyncStream.makeStream() }
 
     func start() {}
-    func connect(_ bulb: BulbID) { connects.append(bulb) }
+    func connect(_ bulb: BulbID) {
+        connects.append(bulb)
+        // As `CoreBluetoothLink.connect` refuses while Bluetooth is not powered on.
+        if !powered { send(.disconnected(bulb, .unreachable)) }
+    }
     func disconnect() { disconnects += 1 }
     func readState() async throws -> Data { stateToRead }
 
@@ -35,6 +40,7 @@ final class FakeLink: BulbLink {
 
     func send(_ event: LinkEvent) {
         switch event {
+        case let .bluetooth(availability): powered = availability == .on
         case .connected: ready = true
         case .disconnected: ready = false
         default: break
@@ -212,6 +218,24 @@ struct LightStoreTests {
         link.send(.connected(bulb))
         await eventually { link.writes.count == 2 }
         #expect(link.writes.last == hex("02015d"))
+    }
+
+    @Test func bluetoothSwitchedOffMidWriteStillReadsAsBluetoothOff() async {
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setBrightness(Brightness(raw: 93)!)
+
+        // The store reconnects for the queued intent before it hears that Bluetooth went off, and the link refuses.
+        link.drop(bulb, .unreachable)
+        link.send(.bluetooth(.off))
+        await eventually { link.connects.count == 2 }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(store.connection == .bluetoothOff)
+
+        link.send(.bluetooth(.on))
+        await eventually { link.connects.count == 3 }
+        link.send(.connected(bulb))
+        await eventually { link.writes.last == hex("02015d") }
     }
 
     @Test func targetClearsTwoSecondsAfterItsWriteCompletes() async {
