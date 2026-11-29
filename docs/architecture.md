@@ -261,7 +261,7 @@ By `applicationDidFinishLaunching` SwiftUI has already ordered the window in, bu
 
 The same SDK stamp has a second effect. Opening the app again while it runs with its window closed (a Dock click, or a launcher such as Raycast) sends a reopen event, and SwiftUI does not bring a closed `Window` back for it. After a login start that would make the launcher do nothing, so `applicationShouldHandleReopen` shows the main window when it is closed. It does not go by AppKit's `hasVisibleWindows`, because an open Settings window counts as one. The panel's "Open Achroma" uses `openWindow` and works either way.
 
-`scripts/launch-as-login-item.swift` launches a bundle with the login item's Apple event, so this can be checked without logging out: `swift scripts/launch-as-login-item.swift dist/Achroma.app`.
+`scripts/launch-as-login-item.swift` launches a bundle with the login item's Apple event, so this can be checked without logging out: `swift scripts/launch-as-login-item.swift dist/Achroma.app`. Everything above was measured with that script. A real logout and login has not been run yet, so it is not yet measured that macOS sends this event for an `SMAppService.mainApp` item. If it did not, a login start would open the window as a normal launch does.
 
 ### The login item
 
