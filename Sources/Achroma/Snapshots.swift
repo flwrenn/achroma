@@ -1,0 +1,114 @@
+import AppKit
+import BulbKit
+import SwiftUI
+
+/// `Achroma --snapshot <dir>`: pictures of the window and the panel on simulated bulbs, for reviewing the interface
+/// without a screen or a bulb. Nothing is shown: each picture is a hosting view in a window that is never ordered in.
+@MainActor
+enum Snapshots {
+    struct Scenario {
+        enum Surface { case window, panel }
+
+        let name: String
+        let surface: Surface
+        let lights: Int
+        var allLights = false
+    }
+
+    static let scenarios = [
+        Scenario(name: "window-1-light", surface: .window, lights: 1),
+        Scenario(name: "window-3-lights-one", surface: .window, lights: 3),
+        Scenario(name: "window-3-lights-all", surface: .window, lights: 3, allLights: true),
+        Scenario(name: "window-6-lights-all", surface: .window, lights: 6, allLights: true),
+        Scenario(name: "panel-1-light", surface: .panel, lights: 1),
+        Scenario(name: "panel-3-lights-all", surface: .panel, lights: 3, allLights: true),
+        Scenario(name: "panel-3-lights-one", surface: .panel, lights: 3),
+    ]
+
+    private static let scale: CGFloat = 2
+
+    static func run(directory: String?) -> Never {
+        guard let directory else {
+            FileHandle.standardError.write(Data("usage: Achroma --snapshot <directory>\n".utf8))
+            exit(64)
+        }
+        // An accessory app has no Dock icon, and nothing here orders a window in.
+        NSApplication.shared.setActivationPolicy(.accessory)
+        NSApp.appearance = NSAppearance(named: .darkAqua)
+        do {
+            let directory = URL(fileURLWithPath: directory, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            for scenario in scenarios {
+                let file = directory.appendingPathComponent(scenario.name + ".png")
+                try render(scenario).write(to: file)
+                print(file.path)
+            }
+            exit(0)
+        } catch {
+            FileHandle.standardError.write(Data("snapshot failed: \(error)\n".utf8))
+            exit(1)
+        }
+    }
+
+    private struct Failure: Error, CustomStringConvertible {
+        let description: String
+    }
+
+    private static func render(_ scenario: Scenario) throws -> Data {
+        // Zero lights connect only while the store is in use, and it stays in use: nothing here reports a window
+        // closed, so the idle release never starts.
+        let store = Simulation.store(lights: scenario.lights, defaults: nil, connectDelay: .zero)
+        if scenario.allLights { store.select(.all) }
+        try wait("the simulated lights to connect") {
+            store.lights.allSatisfy { $0.connection == .connected && $0.reported != nil && $0.name != nil }
+        }
+        let scenes = SceneStorage.seeds
+        let presence = Presence(setInUse: { _ in })
+        switch scenario.surface {
+        case .window:
+            let content = MainWindow(scenes: scenes).environment(store).environment(presence)
+            return try picture(of: content, size: CGSize(width: 680, height: 620), style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])
+        case .panel:
+            let content = MenuPanel(scenes: scenes).environment(store).environment(presence)
+            return try picture(of: content, size: nil, style: [.borderless])
+        }
+    }
+
+    /// Hosts the view in a window that stays off screen and draws it into a bitmap. `nil` size fits the content.
+    private static func picture(of content: some View, size: CGSize?, style: NSWindow.StyleMask) throws -> Data {
+        let host = NSHostingView(rootView: content.transaction { $0.disablesAnimations = true })
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size ?? host.fittingSize), styleMask: style, backing: .buffered, defer: false)
+        window.title = "Achroma"
+        window.toolbarStyle = .unified
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        settle()
+        if size == nil { window.setContentSize(host.fittingSize) }
+        settle()
+
+        let view = host.superview ?? host
+        view.layoutSubtreeIfNeeded()
+        let bounds = view.bounds
+        guard let bitmap = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ) else { throw Failure(description: "no bitmap of \(bounds.size)") }
+        bitmap.size = bounds.size
+        view.cacheDisplay(in: bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else { throw Failure(description: "no PNG") }
+        return png
+    }
+
+    /// Lets the main run loop turn so tasks, layout, and SwiftUI updates land.
+    private static func settle(for seconds: TimeInterval = 0.15) {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: seconds))
+    }
+
+    private static func wait(_ what: String, until condition: () -> Bool) throws {
+        let deadline = Date(timeIntervalSinceNow: 5)
+        while !condition() {
+            guard Date() < deadline else { throw Failure(description: "timed out waiting for \(what)") }
+            settle(for: 0.01)
+        }
+    }
+}

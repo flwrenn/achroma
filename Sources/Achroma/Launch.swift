@@ -6,12 +6,16 @@ enum LaunchMode: Equatable {
     case app
     /// The real interface on simulated bulbs: `--simulate [n]`, n remembered lights, 3 when not given.
     case simulate(lights: Int)
+    /// Offscreen pictures of the interface: `--snapshot <dir>`. `nil` when the directory is missing.
+    case snapshot(directory: String?)
 
     init(arguments: [String]) {
         func value(after flag: Int) -> String? {
             arguments.indices.contains(flag + 1) && !arguments[flag + 1].hasPrefix("--") ? arguments[flag + 1] : nil
         }
-        if let flag = arguments.firstIndex(of: "--simulate") {
+        if let flag = arguments.firstIndex(of: "--snapshot") {
+            self = .snapshot(directory: value(after: flag))
+        } else if let flag = arguments.firstIndex(of: "--simulate") {
             self = .simulate(lights: max(0, value(after: flag).flatMap(Int.init) ?? 3))
         } else {
             self = .app
@@ -26,8 +30,12 @@ enum Launch {
     /// Where the app keeps its settings. A simulated run gets a suite of its own, emptied at each start, so it
     /// never reads or writes the real app's.
     static let defaults: UserDefaults = {
-        guard mode != .app else { return .standard }
-        let suite = "app.achroma.Achroma.simulate"
+        let suite: String
+        switch mode {
+        case .app: return .standard
+        case .simulate: suite = "app.achroma.Achroma.simulate"
+        case .snapshot: suite = "app.achroma.Achroma.snapshot"
+        }
         guard let defaults = UserDefaults(suiteName: suite) else { fatalError("no defaults suite \(suite)") }
         defaults.removePersistentDomain(forName: suite)
         return defaults
@@ -37,6 +45,8 @@ enum Launch {
         switch mode {
         case .app: LightStore(link: CoreBluetoothLink(), defaults: defaults)
         case let .simulate(lights): Simulation.store(lights: lights, defaults: defaults)
+        // Snapshots build a store per picture and never start the app. Should one ever ask, it gets no Bluetooth.
+        case .snapshot: Simulation.store(lights: 0, defaults: nil)
         }
     }
 }

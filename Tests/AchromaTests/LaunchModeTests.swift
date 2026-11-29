@@ -15,6 +15,16 @@ struct LaunchModeTests {
         #expect(LaunchMode(arguments: ["Achroma", "--simulate", "-2"]) == .simulate(lights: 0))
         #expect(LaunchMode(arguments: ["Achroma", "--simulate", "many"]) == .simulate(lights: 3))
     }
+
+    @Test func snapshotTakesItsDirectoryAndWinsOverSimulate() {
+        #expect(LaunchMode(arguments: ["Achroma", "--snapshot", "/tmp/out"]) == .snapshot(directory: "/tmp/out"))
+        #expect(LaunchMode(arguments: ["Achroma", "--simulate", "2", "--snapshot", "out"]) == .snapshot(directory: "out"))
+    }
+
+    @Test func snapshotWithoutADirectoryIsStillASnapshotSoTheAppNeverStartsByMistake() {
+        #expect(LaunchMode(arguments: ["Achroma", "--snapshot"]) == .snapshot(directory: nil))
+        #expect(LaunchMode(arguments: ["Achroma", "--snapshot", "--simulate"]) == .snapshot(directory: nil))
+    }
 }
 
 @MainActor
