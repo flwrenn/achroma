@@ -104,20 +104,47 @@ struct Orbit: View {
     let columnWidth: CGFloat
     @Environment(LightStore.self) private var store
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The selection the orbs last came to rest on. While it trails the store's, the orbs are moving.
+    @State private var restingSelection: LightTarget.ID?
 
     var body: some View {
         let targets = store.targets
         let selected = targets.firstIndex { $0.id == store.selection } ?? 0
         let layout = OrbitLayout(count: targets.count, selected: selected, columnWidth: columnWidth)
+        let moving = restingSelection != nil && restingSelection != store.selection
         ZStack {
             ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
                 slot(target, isSelected: index == selected, layout)
                     .offset(x: layout.offsets[index])
                     .zIndex(index == selected ? 1 : 0)
             }
+            // The names are their own layer. Attached to the orbs, they slid and cross-faded over the readout
+            // while the orbs changed size. Here they leave at once and return when the orbs rest.
+            ForEach(Array(targets.enumerated()), id: \.element.id) { index, target in
+                Color.clear
+                    .frame(width: layout.size, height: layout.size)
+                    .overlay(alignment: .bottom) {
+                        Text(target.name)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.secondary)
+                            .lineLimit(1)
+                            .frame(width: min(60, layout.pitch - 4))
+                            .alignmentGuide(.bottom) { $0[.top] - 9 }
+                    }
+                    .opacity(index == selected || !layout.showsLabels || moving ? 0 : 1)
+                    .animation(nil, value: store.selection)
+                    .offset(x: layout.offsets[index])
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
         .frame(height: OrbitLayout.centerSize)
         .animation(reduceMotion ? nil : Theme.ease, value: store.selection)
+        .task(id: store.selection) {
+            if !reduceMotion { try? await Task.sleep(for: .seconds(Theme.easeDuration - 0.04)) }
+            guard !Task.isCancelled else { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { restingSelection = store.selection }
+        }
     }
 
     private func slot(_ target: LightTarget, isSelected: Bool, _ layout: OrbitLayout) -> some View {
@@ -130,15 +157,5 @@ struct Orbit: View {
         .buttonStyle(OrbPressStyle())
         .reportsOrbCenter(isSelected)
         .accessibilityLabel(isSelected ? "Turn \(name) \(target.displayed?.isOn == true ? "off" : "on")" : "Show \(name)")
-        .overlay(alignment: .bottom) {
-            Text(name)
-                .font(.system(size: 11))
-                .foregroundStyle(Theme.secondary)
-                .lineLimit(1)
-                .frame(width: min(60, layout.pitch - 4))
-                .alignmentGuide(.bottom) { $0[.top] - 9 }
-                .opacity(isSelected || !layout.showsLabels ? 0 : 1)
-                .accessibilityHidden(true)
-        }
     }
 }

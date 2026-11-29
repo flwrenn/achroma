@@ -20,7 +20,8 @@ enum Theme {
     static let sidebarWidth: CGFloat = 260
     static let lightsSidebarWidth: CGFloat = 190
     static let mainMinWidth: CGFloat = 400
-    static let ease = Animation.timingCurve(0.3, 0.7, 0.2, 1, duration: 0.38)
+    static let easeDuration = 0.38
+    static let ease = Animation.timingCurve(0.3, 0.7, 0.2, 1, duration: easeDuration)
 }
 
 extension Color {
