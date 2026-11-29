@@ -126,18 +126,9 @@ struct MainWindow: View {
                             .frame(width: 208, height: 208)
                             .transition(.modeSwap(reduceMotion: reduceMotion))
                     case .white:
-                        VStack(spacing: 10) {
-                            TemperatureStrip(state: state, height: 36, thumbSize: 28) { store.adjustColor($0) }
-                            HStack {
-                                Text("2000K warm")
-                                Spacer()
-                                Text("6500K cool")
-                            }
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.secondary)
-                        }
-                        .frame(height: 208, alignment: .center)
-                        .transition(.modeSwap(reduceMotion: reduceMotion))
+                        TemperatureDisc(state: state) { store.adjustColor($0) }
+                            .frame(width: 208, height: 208)
+                            .transition(.modeSwap(reduceMotion: reduceMotion))
                     }
                 }
                 .frame(height: 208)
