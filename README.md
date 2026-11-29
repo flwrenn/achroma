@@ -4,7 +4,7 @@ A native macOS app for controlling Philips Hue Bluetooth bulbs directly from a M
 
 Achroma talks to the bulb over Bluetooth Low Energy with CoreBluetooth. It covers power, brightness, white color temperature, full color, and the bulb's built-in effects, from a main window and a menu bar panel.
 
-![Achroma's window: a glowing orb in the light's color, the white temperature strip, the brightness slider, and the scenes and effects sidebar](docs/screenshot.png)
+![Achroma's window: a glowing orb in the light's color, the white temperature disc, the brightness slider, and the scenes and effects sidebar](docs/screenshot.png)
 
 ## Status
 
@@ -18,7 +18,7 @@ Requires macOS 14 or later and the Swift 6 toolchain (Xcode 16 or the matching c
 scripts/install.sh   # builds the app and installs it to ~/Applications (Spotlight, Raycast, Launchpad)
 scripts/run.sh       # builds dist/Achroma.app and opens it
 scripts/bundle.sh    # builds dist/Achroma.app only, icon included
-swift test           # codec, store, and color math tests
+swift test           # codec, store, color math, and temperature disc tests
 ```
 
 Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. Each rebuild changes that signature, so macOS re-checks Bluetooth access on the next launch, and the window shows "Waiting for Bluetooth access" until it does. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.
