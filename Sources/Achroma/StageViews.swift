@@ -44,6 +44,10 @@ struct StageMessageView: View {
                 title("Pair \(name)")
                 PairingSteps(compact: compact)
                 SoftButton(title: "Try again") { store.target?.retry() }
+                if case let .light(bulb) = store.selection {
+                    TextLink(title: "Forget this light") { store.forget(bulb) }
+                        .padding(.leading, compact ? -4 : 0)
+                }
             case .unreachable:
                 line(presentation.alert ?? Presentation.unreachableText(name))
                 SoftButton(title: "Try again") { store.target?.retry() }
