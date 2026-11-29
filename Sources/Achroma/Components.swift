@@ -40,7 +40,10 @@ struct OrbCenterKey: PreferenceKey {
 }
 
 extension View {
-    func reportsOrbCenter() -> some View { anchorPreference(key: OrbCenterKey.self, value: .center) { $0 } }
+    /// Only one orb on screen is the glow's center, so the others pass `false`.
+    func reportsOrbCenter(_ isCenter: Bool = true) -> some View {
+        anchorPreference(key: OrbCenterKey.self, value: .center) { isCenter ? $0 : nil }
+    }
 
     /// Lays the soft radial glow of the light behind the view, centered on the orb.
     func glow(_ look: LightLook, spread: GlowSpread) -> some View {
@@ -99,24 +102,27 @@ struct Orb: View {
     }
 }
 
-private struct OrbFace: View {
+struct OrbFace: View {
     let look: LightLook
     let size: CGFloat
+    /// The wide outer bloom. Small orbs go without it so it does not wash over their neighbors.
+    var halo = true
 
     var body: some View {
         let c = look.color
-        let lit = RadialGradient(
+        // Sized in fractions of the orb, so the shading follows the orb while its size animates.
+        let lit = EllipticalGradient(
             stops: [
                 .init(color: .white.opacity(0.9), location: 0),
                 .init(color: c, location: 0.36),
                 .init(color: c.opacity(0.8), location: 0.72),
                 .init(color: c.opacity(0.6), location: 1),
             ],
-            center: UnitPoint(x: 0.38, y: 0.32), startRadius: 0, endRadius: size * 0.92
+            center: UnitPoint(x: 0.38, y: 0.32), startRadiusFraction: 0, endRadiusFraction: 0.92
         )
-        let off = RadialGradient(
+        let off = EllipticalGradient(
             stops: [.init(color: Theme.offOrbLight, location: 0), .init(color: Theme.offOrbDark, location: 0.72)],
-            center: UnitPoint(x: 0.38, y: 0.32), startRadius: 0, endRadius: size * 0.92
+            center: UnitPoint(x: 0.38, y: 0.32), startRadiusFraction: 0, endRadiusFraction: 0.92
         )
         ZStack {
             Circle().fill(off)
@@ -128,12 +134,12 @@ private struct OrbFace: View {
         }
         .frame(width: size, height: size)
         .shadow(color: c.opacity(look.isOn ? 0.6 : 0), radius: size * 0.27 * look.glow)
-        .shadow(color: c.opacity(look.isOn ? 0.3 : 0), radius: size * 0.64 * look.glow)
+        .shadow(color: c.opacity(look.isOn && halo ? 0.3 : 0), radius: size * 0.64 * look.glow)
         .animation(.easeOut(duration: 0.5), value: look.isOn)
     }
 }
 
-private struct OrbPressStyle: ButtonStyle {
+struct OrbPressStyle: ButtonStyle {
     @State private var hovering = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

@@ -39,9 +39,10 @@ struct MainWindow: View {
                         .padding(.top, 8)
                 }
                 GeometryReader { proxy in
+                    let mainWidth = frozenMainWidth ?? max(0, proxy.size.width - (sidebarOpen ? Theme.sidebarWidth : 0))
                     HStack(alignment: .top, spacing: 0) {
-                        mainColumn(presentation, look)
-                            .frame(width: frozenMainWidth ?? max(0, proxy.size.width - (sidebarOpen ? Theme.sidebarWidth : 0)))
+                        mainColumn(presentation, look, width: mainWidth)
+                            .frame(width: mainWidth)
                             .frame(maxHeight: .infinity)
                         if sidebarOpen || sidebarAnimating {
                             sidebar(presentation)
@@ -99,11 +100,11 @@ struct MainWindow: View {
     // MARK: Main column
 
     @ViewBuilder
-    private func mainColumn(_ presentation: Presentation, _ look: LightLook) -> some View {
+    private func mainColumn(_ presentation: Presentation, _ look: LightLook, width: CGFloat) -> some View {
         Group {
             switch presentation.stage {
             case let .controls(state):
-                controls(state, look, name: presentation.name)
+                controls(state, look, name: presentation.name, columnWidth: width)
             case .choose:
                 BulbChooser(compact: false)
             case let .message(message):
@@ -116,9 +117,13 @@ struct MainWindow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func controls(_ state: LightState, _ look: LightLook, name: String) -> some View {
+    private func controls(_ state: LightState, _ look: LightLook, name: String, columnWidth: CGFloat) -> some View {
         VStack(spacing: 0) {
-            Orb(look: look, size: 132, name: name) { store.target?.togglePower() }
+            if store.lights.count > 1 {
+                Orbit(columnWidth: columnWidth)
+            } else {
+                Orb(look: look, size: OrbitLayout.centerSize, name: name) { store.target?.togglePower() }
+            }
             VStack(spacing: 0) {
                 Text(store.target.map { Describe.target($0, state) } ?? Describe.light(state))
                     .font(.system(size: 14))

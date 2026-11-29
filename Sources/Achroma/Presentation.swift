@@ -53,10 +53,7 @@ struct Presentation {
     }
 
     init(bluetooth: BluetoothAvailability, target: Target?) {
-        let name = switch target?.id {
-        case .all: "All lights"
-        case .light, nil: target?.members.first?.name ?? "Your light"
-        }
+        let name = Self.name(target?.id, light: target?.members.first?.name)
         self.name = name
         let controlsOr: (Message) -> Stage = { message in (target?.displayed).map(Stage.controls) ?? .message(message) }
         var alert: String?
@@ -120,6 +117,14 @@ struct Presentation {
         self.alert = alert
         self.pairingHint = pairingHint
         self.isQuiet = isQuiet
+    }
+
+    /// What a target is called. A light is nameless until its bulb has been seen once.
+    static func name(_ id: LightTarget.ID?, light: String?) -> String {
+        switch id {
+        case .all: "All lights"
+        case .light, nil: light ?? "Your light"
+        }
     }
 
     static func unreachableText(_ name: String) -> String {

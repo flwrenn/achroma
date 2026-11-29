@@ -3,6 +3,8 @@ import BulbKit
 /// The window and the panel call the same intents. Touching a control while the light is off turns it on.
 @MainActor
 extension LightTarget {
+    var name: String { Presentation.name(id, light: lights.first?.name) }
+
     func adjustBrightness(_ value: Brightness) {
         turnOnIfOff()
         setBrightness(value)
