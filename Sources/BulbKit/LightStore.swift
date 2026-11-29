@@ -274,10 +274,9 @@ public final class LightStore {
         case let .state(data):
             if let state = try? HueCodec.decodeState(data) { receive(state) }
         case let .disconnected(id, error):
-            // While Bluetooth is not on, a drop says nothing new: the link refuses a connect that raced the power-off
-            // by reporting the bulb unreachable.
-            guard connection.bulb == id else { return }
-            let interrupted = connection == .connected(id)
+            // The link refuses a connect that raced the power-off by reporting the bulb unreachable.
+            guard bluetoothOn, id == chosen else { return }
+            let wasConnected = connection == .connected(id)
             switch error {
             case nil:
                 // The drop `retry` asked for arrives after its reconnect began; the link holds that reconnect until
@@ -288,7 +287,7 @@ public final class LightStore {
             }
             // Intents queued behind a write that the drop failed reconnect here. A failed connect must not, or it
             // would retry forever.
-            if interrupted { flush() }
+            if wasConnected { flush() }
         }
     }
 
