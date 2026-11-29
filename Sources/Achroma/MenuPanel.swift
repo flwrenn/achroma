@@ -22,7 +22,7 @@ struct MenuPanel: View {
                 case .choose:
                     BulbChooser(compact: true)
                 case let .message(message):
-                    StageMessageView(message: message, name: presentation.name, compact: true)
+                    StageMessageView(message: message, presentation: presentation, compact: true)
                 }
                 if !presentation.isQuiet {
                     HStack {
@@ -35,6 +35,13 @@ struct MenuPanel: View {
                     }
                     .padding(4)
                     .padding(.top, 6)
+                    if let hint = presentation.pairingHint, case .controls = presentation.stage {
+                        Text(hint)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 4)
+                    }
                 }
                 HStack {
                     Spacer()

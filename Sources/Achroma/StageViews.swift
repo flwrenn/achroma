@@ -5,11 +5,12 @@ import SwiftUI
 /// What fills the controls area when there is no light to control yet.
 struct StageMessageView: View {
     let message: Presentation.Message
-    let name: String
+    let presentation: Presentation
     let compact: Bool
     @Environment(LightStore.self) private var store
 
     var body: some View {
+        let name = presentation.name
         VStack(alignment: compact ? .leading : .center, spacing: compact ? 8 : 12) {
             switch message {
             case .bluetoothOff:
@@ -44,8 +45,10 @@ struct StageMessageView: View {
                 PairingSteps(compact: compact)
                 SoftButton(title: "Try again") { store.target?.retry() }
             case .unreachable:
-                line(Presentation.unreachableText(name))
+                line(presentation.alert ?? Presentation.unreachableText(name))
                 SoftButton(title: "Try again") { store.target?.retry() }
+            case .unpaired:
+                line(presentation.pairingHint ?? "")
             }
         }
         .multilineTextAlignment(compact ? .leading : .center)

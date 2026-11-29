@@ -30,6 +30,14 @@ struct MainWindow: View {
                     .padding(.horizontal, 28)
                     .padding(.top, 8)
                 }
+                if let hint = presentation.pairingHint, case .controls = presentation.stage {
+                    Text(hint)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.alert)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 28)
+                        .padding(.top, 8)
+                }
                 GeometryReader { proxy in
                     HStack(alignment: .top, spacing: 0) {
                         mainColumn(presentation, look)
@@ -99,7 +107,7 @@ struct MainWindow: View {
             case .choose:
                 BulbChooser(compact: false)
             case let .message(message):
-                StageMessageView(message: message, name: presentation.name, compact: false)
+                StageMessageView(message: message, presentation: presentation, compact: false)
             }
         }
         .frame(maxWidth: 340)

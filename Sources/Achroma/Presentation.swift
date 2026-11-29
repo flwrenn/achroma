@@ -5,18 +5,33 @@ import Foundation
 struct Presentation {
     enum Tone { case live, pending, problem }
 
-    enum Stage {
+    enum Stage: Equatable {
         case controls(LightState)
         case choose
         case message(Message)
     }
 
-    enum Message {
+    enum Message: Equatable {
         case bluetoothOff, unauthorized
         case bluetoothStarting, awaitingPermission
         case connecting
         case needsPairing
+        /// `alert` says who.
         case unreachable
+        /// Every light of the target needs pairing, and `pairingHint` says how.
+        case unpaired
+    }
+
+    /// What the decision needs to know of the selected target.
+    struct Target {
+        var id: LightTarget.ID
+        var members: [Member]
+        var displayed: LightState?
+    }
+
+    struct Member {
+        var name: String?
+        var connection: Connection
     }
 
     let name: String
@@ -25,21 +40,29 @@ struct Presentation {
     let stage: Stage
     /// Shown above the controls when a bulb dropped but its last state is still on screen.
     let alert: String?
+    /// Several lights are selected and some still need pairing, which only happens one light at a time.
+    let pairingHint: String?
     /// The panel shows a status line only when something is off.
     let isQuiet: Bool
 
     @MainActor
     init(store: LightStore) {
-        let target = store.target
+        self.init(bluetooth: store.bluetooth, target: store.target.map { target in
+            Target(id: target.id, members: target.lights.map { Member(name: $0.name, connection: $0.connection) }, displayed: target.displayed)
+        })
+    }
+
+    init(bluetooth: BluetoothAvailability, target: Target?) {
         let name = switch target?.id {
         case .all: "All lights"
-        case .light, nil: target?.lights.first?.name ?? "Your light"
+        case .light, nil: target?.members.first?.name ?? "Your light"
         }
         self.name = name
         let controlsOr: (Message) -> Stage = { message in (target?.displayed).map(Stage.controls) ?? .message(message) }
         var alert: String?
+        var pairingHint: String?
         var isQuiet = false
-        switch (store.bluetooth, target) {
+        switch (bluetooth, target) {
         case (.pending(awaitingPermission: true), _):
             (status, tone, stage) = ("Waiting for Bluetooth access", .pending, .message(.awaitingPermission))
         case (.pending(awaitingPermission: false), _):
@@ -51,8 +74,8 @@ struct Presentation {
         case (.on, nil):
             (status, tone, stage) = ("Looking for lights", .pending, .choose)
         case let (.on, target?):
-            let lights = target.lights
-            if case .light = target.id, let light = lights.first {
+            let members = target.members
+            if case .light = target.id, let light = members.first {
                 switch light.connection {
                 case .waitingForBluetooth, .connecting:
                     (status, tone, stage) = ("Connecting…", .pending, controlsOr(.connecting))
@@ -69,25 +92,33 @@ struct Presentation {
                 }
                 isQuiet = light.connection == .connected || light.connection == .idle
             } else {
-                let connected = lights.count { $0.connection == .connected }
-                let unreachable = lights.filter { $0.connection == .unreachable }
-                isQuiet = lights.allSatisfy { $0.connection == .connected || $0.connection == .idle }
-                if connected == lights.count {
-                    status = "\(lights.count) lights connected"
+                let names: ([Member]) -> String = { ListFormatter.localizedString(byJoining: $0.map { $0.name ?? "a light" }) }
+                let connected = members.count { $0.connection == .connected }
+                let unreachable = members.filter { $0.connection == .unreachable }
+                let unpaired = members.filter { $0.connection == .needsPairing }
+                isQuiet = members.allSatisfy { $0.connection == .connected || $0.connection == .idle }
+                if connected == members.count {
+                    status = "\(members.count) lights connected"
                 } else if isQuiet {
                     status = "Ready over Bluetooth"
                 } else {
-                    status = "\(connected) of \(lights.count) connected"
+                    status = "\(connected) of \(members.count) connected"
                 }
-                let troubled = !unreachable.isEmpty || lights.contains { $0.connection == .needsPairing }
+                let troubled = !unreachable.isEmpty || !unpaired.isEmpty
                 tone = troubled ? .problem : isQuiet ? .live : .pending
-                stage = controlsOr(unreachable.count == lights.count ? .unreachable : .connecting)
-                if !unreachable.isEmpty {
-                    alert = Self.unreachableText(ListFormatter.localizedString(byJoining: unreachable.map { $0.name ?? "a light" }))
+                // With no state to show, say what is in the way: a light may still answer, or none will.
+                let settled = unreachable.count + unpaired.count == members.count
+                stage = controlsOr(!settled ? .connecting : unreachable.isEmpty ? .unpaired : .unreachable)
+                if !unreachable.isEmpty { alert = Self.unreachableText(names(unreachable)) }
+                if !unpaired.isEmpty {
+                    pairingHint = unpaired.count == 1
+                        ? "\(names(unpaired)) isn't paired. Choose it to pair it."
+                        : "\(names(unpaired)) aren't paired. Choose one to pair it."
                 }
             }
         }
         self.alert = alert
+        self.pairingHint = pairingHint
         self.isQuiet = isQuiet
     }
 

@@ -1,0 +1,125 @@
+import BulbKit
+import Foundation
+import Testing
+@testable import Achroma
+
+/// All lights selected, with members in every mix of connections.
+struct GroupPresentationTests {
+    let state = LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!))
+
+    func all(_ connections: [Connection], displayed: LightState?) -> Presentation {
+        let names = ["Desk lamp", "Bedside", "Shelf"]
+        let members = zip(names, connections).map { Presentation.Member(name: $0, connection: $1) }
+        return Presentation(bluetooth: .on, target: .init(id: .all, members: members, displayed: displayed))
+    }
+
+    func all(_ connections: Connection...) -> Presentation { all(connections, displayed: state) }
+
+    @Test func everyLightConnectedIsLiveAndQuiet() {
+        let shown = all(.connected, .connected, .connected)
+        #expect(shown.name == "All lights")
+        #expect(shown.status == "3 lights connected")
+        #expect(shown.tone == .live)
+        #expect(shown.stage == .controls(state))
+        #expect(shown.isQuiet)
+        #expect(shown.alert == nil)
+        #expect(shown.pairingHint == nil)
+    }
+
+    @Test func aLightStillConnectingIsPendingAndCountsTheOnesConnected() {
+        let shown = all(.connected, .connecting, .connected)
+        #expect(shown.status == "2 of 3 connected")
+        #expect(shown.tone == .pending)
+        #expect(!shown.isQuiet)
+        #expect(shown.alert == nil)
+        #expect(all(.waitingForBluetooth, .connecting, .connected).status == "1 of 3 connected")
+    }
+
+    @Test func anUnreachableLightIsAProblemAndTheAlertNamesIt() {
+        let shown = all(.connected, .unreachable, .connected)
+        #expect(shown.status == "2 of 3 connected")
+        #expect(shown.tone == .problem)
+        #expect(shown.stage == .controls(state), "one light dropping took the controls away")
+        #expect(shown.alert == "Can't reach Bedside. Close the Hue app on your phone and try again.")
+        #expect(all(.unreachable, .connected, .unreachable).alert == "Can't reach Desk lamp and Shelf. Close the Hue app on your phone and try again.")
+    }
+
+    @Test func aProblemOutweighsALightStillConnecting() {
+        #expect(all(.connecting, .unreachable, .connected).tone == .problem)
+        #expect(all(.connecting, .needsPairing, .connected).tone == .problem)
+    }
+
+    @Test func aLightThatNeedsPairingGetsALineSayingToChooseIt() {
+        let shown = all(.connected, .needsPairing, .connected)
+        #expect(shown.status == "2 of 3 connected")
+        #expect(shown.tone == .problem)
+        #expect(shown.pairingHint == "Bedside isn't paired. Choose it to pair it.")
+        #expect(shown.alert == nil, "offered Try again for a light that needs pairing, not reaching")
+        #expect(all(.needsPairing, .connected, .needsPairing).pairingHint == "Desk lamp and Shelf aren't paired. Choose one to pair it.")
+    }
+
+    @Test func releasedLightsAreReadyAndQuiet() {
+        let shown = all(.idle, .idle, .idle)
+        #expect(shown.status == "Ready over Bluetooth")
+        #expect(shown.tone == .live)
+        #expect(shown.isQuiet)
+        #expect(all(.idle, .connected, .idle).tone == .live)
+    }
+
+    @Test func withNoStateYetTheStageSaysWhatIsInTheWay() {
+        #expect(all([.connecting, .unreachable, .needsPairing], displayed: nil).stage == .message(.connecting))
+        #expect(all([.connected, .connected, .connected], displayed: nil).stage == .message(.connecting))
+        #expect(all([.unreachable, .unreachable, .needsPairing], displayed: nil).stage == .message(.unreachable))
+        #expect(all([.needsPairing, .needsPairing, .needsPairing], displayed: nil).stage == .message(.unpaired))
+    }
+
+    @Test func bluetoothBeingOffComesBeforeTheLights() {
+        let members = [Presentation.Member(name: "Desk lamp", connection: .waitingForBluetooth), .init(name: "Shelf", connection: .waitingForBluetooth)]
+        let shown = Presentation(bluetooth: .off, target: .init(id: .all, members: members, displayed: state))
+        #expect(shown.status == "Bluetooth is off")
+        #expect(shown.tone == .problem)
+        #expect(shown.stage == .message(.bluetoothOff))
+    }
+}
+
+/// One light selected: what the single-light app showed.
+struct LightPresentationTests {
+    let state = LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!))
+
+    func light(_ connection: Connection, displayed: LightState?, name: String? = "Desk lamp") -> Presentation {
+        Presentation(bluetooth: .on, target: .init(id: .light(BulbID(UUID())), members: [.init(name: name, connection: connection)], displayed: displayed))
+    }
+
+    @Test func aConnectedLightIsLiveAndQuietUnderItsName() {
+        let shown = light(.connected, displayed: state)
+        #expect(shown.name == "Desk lamp")
+        #expect(shown.status == "Connected over Bluetooth")
+        #expect(shown.tone == .live)
+        #expect(shown.stage == .controls(state))
+        #expect(shown.isQuiet)
+        #expect(light(.connected, displayed: state, name: nil).name == "Your light")
+    }
+
+    @Test func anUnreachableLightKeepsItsLastStateUnderAnAlert() {
+        let shown = light(.unreachable, displayed: state)
+        #expect(shown.status == "Can't reach Desk lamp")
+        #expect(shown.tone == .problem)
+        #expect(shown.stage == .controls(state))
+        #expect(shown.alert == "Can't reach Desk lamp. Close the Hue app on your phone and try again.")
+        #expect(light(.unreachable, displayed: nil).stage == .message(.unreachable))
+    }
+
+    @Test func aLightThatNeedsPairingShowsThePairingStepsAndNoHint() {
+        let shown = light(.needsPairing, displayed: state)
+        #expect(shown.status == "Not paired")
+        #expect(shown.stage == .message(.needsPairing))
+        #expect(shown.pairingHint == nil)
+    }
+
+    @Test func noLightAtAllAsksToChooseOne() {
+        let shown = Presentation(bluetooth: .on, target: nil)
+        #expect(shown.name == "Your light")
+        #expect(shown.status == "Looking for lights")
+        #expect(shown.stage == .choose)
+    }
+}
