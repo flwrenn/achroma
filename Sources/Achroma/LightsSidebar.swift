@@ -14,6 +14,10 @@ enum Sidebar: CaseIterable {
 
     var edge: HorizontalEdge { self == .lights ? .leading : .trailing }
 
+    /// Whether the lights sidebar starts open before the user has chosen. The stage shows one target, so with a
+    /// second light the list is the way to it.
+    static func lightsOpenUnasked(lights: Int) -> Bool { lights > 1 }
+
     /// The window frame once this sidebar has opened or closed. The window grows or shrinks on the sidebar's edge,
     /// so the controls stay where they are, and moves only when it would leave the screen.
     func frame(from frame: CGRect, opening: Bool, within visible: CGRect?) -> CGRect {

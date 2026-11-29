@@ -95,6 +95,12 @@ struct MainWindow: View {
         .toolbarBackground(.hidden, for: .windowToolbar)
         .background(WindowBridge(configure: configure, onVisibilityChange: { presence.windowVisible = $0 }))
         .onAppear { if let color = store.target?.displayed?.color { mode = LightMode(color) } }
+        .onAppear {
+            // Until the user has opened or closed it, the lights sidebar shows once there is a second light to reach.
+            if Launch.defaults.object(forKey: "lightsSidebarOpen") == nil, Sidebar.lightsOpenUnasked(lights: store.lights.count) {
+                lightsOpen = true
+            }
+        }
         .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
     }
 
@@ -126,11 +132,7 @@ struct MainWindow: View {
             case .add:
                 BulbChooser(compact: false, adding: true)
             case let .message(message):
-                VStack(spacing: 28) {
-                    // A light that cannot be controlled must not hide the way to the ones that can.
-                    if store.lights.count > 1, message.concernsTarget { Orbit(columnWidth: width) }
-                    StageMessageView(message: message, presentation: presentation, compact: false)
-                }
+                StageMessageView(message: message, presentation: presentation, compact: false)
             }
         }
         .frame(maxWidth: 340)
@@ -141,10 +143,16 @@ struct MainWindow: View {
 
     private func controls(_ state: LightState, _ look: LightLook, name: String, columnWidth: CGFloat) -> some View {
         VStack(spacing: 0) {
-            if store.lights.count > 1 {
-                Orbit(columnWidth: columnWidth)
+            if store.lights.count > 1, let target = store.target {
+                // One target at a time. The lights sidebar is where the others are.
+                ZStack {
+                    StageOrb(target: target)
+                        .id(target.id)
+                        .transition(.modeSwap(reduceMotion: reduceMotion))
+                }
+                .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: target.id)
             } else {
-                Orb(look: look, size: OrbitLayout.centerSize, name: name) { store.target?.togglePower() }
+                Orb(look: look, size: StageOrb.size, name: name) { store.target?.togglePower() }
             }
             VStack(spacing: 0) {
                 Text(store.target.map { Describe.target($0, state) } ?? Describe.light(state))

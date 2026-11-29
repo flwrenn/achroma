@@ -39,6 +39,14 @@ struct SidebarFrameTests {
     }
 }
 
+struct LightsSidebarDefaultTests {
+    @Test func staysClosedForOneLightAndOpensOnceThereIsASecond() {
+        #expect(!Sidebar.lightsOpenUnasked(lights: 0))
+        #expect(!Sidebar.lightsOpenUnasked(lights: 1))
+        #expect(Sidebar.lightsOpenUnasked(lights: 2))
+    }
+}
+
 struct LightRowStatusTests {
     let on = LightState(isOn: true, brightness: Brightness(percent: 49), color: .white(Mireds(288)!))
 

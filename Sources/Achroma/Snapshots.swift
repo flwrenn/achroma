@@ -21,12 +21,12 @@ enum Snapshots {
 
     static let scenarios = [
         Scenario(name: "window-1-light", surface: .window, lights: 1),
-        Scenario(name: "window-3-lights-one", surface: .window, lights: 3),
-        Scenario(name: "window-3-lights-all", surface: .window, lights: 3, allLights: true),
-        Scenario(name: "window-3-lights-sidebars", surface: .window, lights: 3, lightsSidebar: true),
-        Scenario(name: "window-6-lights-all", surface: .window, lights: 6, allLights: true),
-        Scenario(name: "window-3-lights-add", surface: .window, lights: 3, addingLight: true),
-        Scenario(name: "window-3-lights-unreachable", surface: .window, lights: 3, lightOutOfRange: true),
+        Scenario(name: "window-3-lights-one", surface: .window, lights: 3, lightsSidebar: true),
+        Scenario(name: "window-3-lights-all", surface: .window, lights: 3, allLights: true, lightsSidebar: true),
+        Scenario(name: "window-3-lights-closed", surface: .window, lights: 3),
+        Scenario(name: "window-6-lights-all", surface: .window, lights: 6, allLights: true, lightsSidebar: true),
+        Scenario(name: "window-3-lights-add", surface: .window, lights: 3, lightsSidebar: true, addingLight: true),
+        Scenario(name: "window-3-lights-unreachable", surface: .window, lights: 3, lightsSidebar: true, lightOutOfRange: true),
         Scenario(name: "panel-1-light", surface: .panel, lights: 1),
         Scenario(name: "panel-3-lights-all", surface: .panel, lights: 3, allLights: true),
         Scenario(name: "panel-3-lights-one", surface: .panel, lights: 3),

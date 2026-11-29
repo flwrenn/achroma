@@ -22,7 +22,7 @@ Sources/BulbKit/              library: protocol, Bluetooth link, state store
 Sources/Achroma/              executable: SwiftUI app, window, menu bar panel, and Settings, plus the --simulate and --snapshot modes
 Sources/achroma-cli/          executable: drives a real bulb through LightStore, for testing without the UI
 Tests/BulbKitTests/           codec tests on captured bytes, light and store tests on a fake link
-Tests/AchromaTests/           orbit layout, presentation, launch modes, and the temperature disc's geometry
+Tests/AchromaTests/           bouquet layout, sidebar, presentation, launch modes, and the temperature disc's geometry
 scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app, ad-hoc codesign
 ```
 
@@ -321,12 +321,11 @@ Views read `store.target`, `store.lights`, and `store.bluetooth`, and call inten
 
 With one light the window and the panel are the single-bulb interface. From two lights on:
 
-- The orb becomes an orbit. The selected target sits in the center at full size and the others sit small beside it, in their order, half on each side. A click on a small orb selects it. A click on the center one switches its target on or off. `OrbitLayout` shrinks the small orbs and drops their names when a side would not fit the column.
-- "All lights" is a target like any light. It is drawn as a bouquet: one orb per light, overlapping inside the footprint of one orb, and the lights that are on blend as light does.
-- The lights sidebar on the left lists every target with its level and adds a light. It starts closed and opens on the window's left edge, so the controls do not move. Forgetting a light is in its row's context menu and in the pairing message.
+- The window still shows one target at a time: the selected light's orb, or for "All lights" a bouquet, one orb per light overlapping inside the footprint of one orb, where the lights that are on blend as light does. Picking another target cross-fades the orb in place.
+- The lights sidebar on the left is where the other targets are. It lists every target with its level, selects one, and adds a light. It opens on the window's left edge, so the controls do not move. It starts closed with one light and open once there is a second, until the user opens or closes it. Forgetting a light is in its row's context menu and in the pairing message.
 - The menu bar panel lists every target with its own switch above the controls.
 
-The orbit stays above a message about the selected light, so a light that cannot be reached never hides the others.
+An earlier version put every target on the stage as a row of small orbs around the selected one. It was removed: the row got crowded from six lights, its names had to move with it, and it was a second switcher for a choice the sidebar already makes.
 
 Two launch modes exist for working on the interface without bulbs. Neither touches Bluetooth or the app's real settings.
 

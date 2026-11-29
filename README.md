@@ -41,7 +41,7 @@ The phone stays paired. A factory reset also opens pairing, but it removes the b
 
 ## More than one light
 
-Open the lights sidebar with the button at the left of the title bar and choose **Add a light**. Each bulb needs its own pairing, as above. With two or more lights, the window shows every light as an orb and the menu bar panel gives each one a switch. **All lights** controls them together: brightness, color, and effects reach the lights that are on, and power and scenes reach all of them.
+Open the lights sidebar with the button at the left of the title bar and choose **Add a light**. Each bulb needs its own pairing, as above. With two or more lights, the sidebar lists them and the window shows the one you select. The menu bar panel gives each light a switch. **All lights** controls them together: brightness, color, and effects reach the lights that are on, and power and scenes reach all of them.
 
 While the window or the panel is open, Achroma holds every light you added, so the phone's Hue app cannot reach them until Achroma has let go.
 
