@@ -437,10 +437,10 @@ struct TemperatureDiscGeometry {
 /// Color temperature as a disc the size of the color wheel, with a draggable knob.
 struct TemperatureDisc: View {
     let state: LightState
+    /// Where the knob sits across the disc, -1...1. Every spot at one height is the same temperature, so this is not
+    /// part of the light's state. The caller holds it, so the knob keeps its place while the disc is off screen.
+    @Binding var lateral: Double
     let onChange: (LightColor) -> Void
-    /// Where the knob sits across the disc. Every spot at one height is the same temperature, so this is not part of
-    /// the light's state.
-    @State private var lateral = 0.0
     @State private var dragging: CGPoint?
 
     /// The share of the diameter each pole band takes.
