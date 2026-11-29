@@ -22,6 +22,11 @@ struct MenuPanel: View {
                 case .choose, .add:
                     BulbChooser(compact: true)
                 case let .message(message):
+                    // The panel has no other way to another light, so the rows stay above what ails this one.
+                    if store.lights.count > 1, message.concernsTarget {
+                        targetRows
+                        Theme.hairline.frame(height: 1).padding(.top, 8).padding(.bottom, 12)
+                    }
                     StageMessageView(message: message, presentation: presentation, compact: true)
                 }
                 if !presentation.isQuiet {

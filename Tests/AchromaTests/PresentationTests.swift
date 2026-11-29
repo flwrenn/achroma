@@ -73,6 +73,13 @@ struct GroupPresentationTests {
         #expect(all([.needsPairing, .needsPairing, .needsPairing], displayed: nil).stage == .message(.unpaired))
     }
 
+    @Test func onlyAMessageAboutTheTargetLeavesOtherLightsWorthOffering() {
+        let aboutTarget: [Presentation.Message] = [.connecting, .needsPairing, .unreachable, .unpaired]
+        let aboutBluetooth: [Presentation.Message] = [.bluetoothOff, .unauthorized, .bluetoothStarting, .awaitingPermission]
+        #expect(aboutTarget.allSatisfy { $0.concernsTarget })
+        #expect(!aboutBluetooth.contains { $0.concernsTarget })
+    }
+
     @Test func bluetoothBeingOffComesBeforeTheLights() {
         let members = [Presentation.Member(name: "Desk lamp", connection: .waitingForBluetooth), .init(name: "Shelf", connection: .waitingForBluetooth)]
         let shown = Presentation(bluetooth: .off, target: .init(id: .all, members: members, displayed: state))

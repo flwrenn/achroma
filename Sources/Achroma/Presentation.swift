@@ -23,6 +23,14 @@ struct Presentation {
         case unreachable
         /// Every light of the target needs pairing, and `pairingHint` says how.
         case unpaired
+
+        /// The selected target is what is in the way, so another one may still work. False when Bluetooth is.
+        var concernsTarget: Bool {
+            switch self {
+            case .connecting, .needsPairing, .unreachable, .unpaired: true
+            case .bluetoothOff, .unauthorized, .bluetoothStarting, .awaitingPermission: false
+            }
+        }
     }
 
     /// What the decision needs to know of the selected target.
