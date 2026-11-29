@@ -161,6 +161,7 @@ The chosen bulb's CoreBluetooth identifier is remembered in `UserDefaults` by `L
          idleDisconnectDelay: Duration = .seconds(30), sleep: ... = Task.sleep)
 
     func setPower(_ on: Bool)
+    func togglePower()                            // held until the bulb reports, when `reported` is not current
     func setBrightness(_ value: Brightness)
     func setColor(_ color: LightColor)
     func startEffect(_ effect: Effect, speed: UInt8)
@@ -169,7 +170,6 @@ The chosen bulb's CoreBluetooth identifier is remembered in `UserDefaults` by `L
     func choose(_ bulb: BulbID)
     func retry()                                  // reconnect from unreachable, needsPairing, or idle
     func setInUse(_ inUse: Bool)                  // the idle disconnect hook
-    func whenCurrent(_ intent: @escaping () -> Void)   // run once `reported` is from the present connection
 }
 
 enum Connection: Equatable {
@@ -206,7 +206,7 @@ Measured on the bulb with no transition in the write: the acknowledgement arrive
 
 Connection lifetime: stay connected while the window or the menu bar panel is visible. Disconnect 30 s after both are closed, so the phone's Hue app can reach the bulb. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. The store then sits in `.idle(bulb)`, and an intent or `setInUse(true)` reconnects.
 
-State from before a release: `reported` survives an idle release or a drop, so the controls stay on screen, but the phone or a Hue automation may have changed the bulb since. An intent that decides from the state, a power toggle or "turn on if off", would then send the bulb the state it is already in. Such intents go through `whenCurrent`, which runs them at once while connected and otherwise holds them until the first report of the new connection. Values a control sets outright (a brightness, a color) are queued at once as before, so a slider still follows the pointer.
+State from before a release: `reported` survives an idle release or a drop, so the controls stay on screen, but the phone or a Hue automation may have changed the bulb since. A power toggle decided on that state would send the bulb the state it is already in, and the press would seem to do nothing (measured on the bulb once fixed: with the app released and the lamp switched on from elsewhere, a press on an orb that still read "turn on" switched the lamp off). `togglePower` therefore holds a toggle made before the bulb has reported on the present connection. The toggle shows at once in `displayed`, a second press undoes it, an intent that sets the power outright (a scene, a power change) replaces it, and a failed connect forgets it. The first report decides it: the bulb is switched to the opposite of what it reported. If the first read fails, the toggle falls back to the last state seen. Only the power toggle is treated this way. An effect toggle and "turn on if off" still decide on the state on screen, which the report corrects about a second after the app reopens.
 
 ## Scenes
 

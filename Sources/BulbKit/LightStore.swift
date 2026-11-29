@@ -25,6 +25,14 @@ public enum Connection: Equatable, Sendable {
         case let .connecting(id), let .connected(id), let .needsPairing(id), let .unreachable(id), let .idle(id): id
         }
     }
+
+    /// Whether the bulb's state is on its way: connected, or still getting there.
+    var awaitsReport: Bool {
+        switch self {
+        case .bluetoothStarting, .connecting, .connected: true
+        case .bluetoothOff, .unauthorized, .searching, .needsPairing, .unreachable, .idle: false
+        }
+    }
 }
 
 /// The only owner of light state. Views read `displayed` and `connection` and call intents.
@@ -34,6 +42,8 @@ public final class LightStore {
         didSet {
             if connection != oldValue { linkLog.notice("connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)") }
             if case .connected = connection {} else { reportedIsCurrent = false }
+            // No report is coming, so a held toggle must not fire on some later connection.
+            if !connection.awaitsReport { heldPowerToggle = false }
         }
     }
     /// The last state the bulb sent.
@@ -44,11 +54,17 @@ public final class LightStore {
     /// The chosen bulb's advertised name, remembered so it shows before the bulb is seen again.
     public private(set) var bulbName: String?
 
-    /// `reported` with the latest requested value per field laid over it.
-    public var displayed: LightState? { reported.map(target.applied(to:)) }
+    /// `reported` with the latest requested value per field laid over it, and a held power toggle applied.
+    public var displayed: LightState? {
+        guard var state = requested else { return nil }
+        if heldPowerToggle { state.isOn.toggle() }
+        return state
+    }
+
+    private var requested: LightState? { reported.map(target.applied(to:)) }
 
     /// True once every intent has been written and the bulb has confirmed it or its target timed out.
-    public var isSettled: Bool { inFlight == nil && pending == nil && target.isEmpty }
+    public var isSettled: Bool { inFlight == nil && pending == nil && target.isEmpty && !heldPowerToggle }
 
     public static let targetTimeout: Duration = .seconds(2)
     public static let defaultIdleDisconnectDelay: Duration = .seconds(30)
@@ -76,8 +92,8 @@ public final class LightStore {
     private var idleToken = 0
     /// Whether `reported` came from the present connection. It turns false whenever the connection is not up.
     private var reportedIsCurrent = false
-    /// Intents held by `whenCurrent` until the bulb reports on the new connection.
-    private var awaitingReport: [@MainActor () -> Void] = []
+    /// A power toggle made while `reported` is not current, waiting for the bulb's report to decide it.
+    private var heldPowerToggle = false
 
     /// - Parameter defaults: where the chosen bulb is remembered. `nil` remembers nothing.
     public init(
@@ -114,15 +130,16 @@ public final class LightStore {
     public func stopEffect() { enqueue(LightPatch(effect: .stop)) }
     public func apply(_ scene: LightScene) { enqueue(scene.patch.lightPatch) }
 
-    /// Runs an intent whose outcome depends on the bulb's present state, such as a power toggle.
+    /// Switches the light to the opposite of its present state.
     ///
-    /// After an idle release or a drop, `reported` is the last state seen, and the phone may have changed the bulb
-    /// since. Deciding a toggle on it would send the bulb the state it is already in. The intent therefore waits
-    /// for the first report of the new connection. Like a queued write, it is kept until then.
-    public func whenCurrent(_ intent: @escaping @MainActor () -> Void) {
-        guard !reportedIsCurrent else { return intent() }
-        awaitingReport.append(intent)
-        reconnectIfDropped()
+    /// After an idle release or a drop, `reported` is the last state seen, and the phone or a Hue automation may
+    /// have changed the bulb since. Deciding the toggle on it would send the bulb the state it is already in. So
+    /// until the bulb reports on the new connection the toggle is held: it shows at once, a second press undoes
+    /// it, and the report decides which way it goes.
+    public func togglePower() {
+        if !reportedIsCurrent { reconnectIfDropped() }
+        guard !reportedIsCurrent, connection.awaitsReport else { return setPower(!(requested?.isOn ?? false)) }
+        heldPowerToggle.toggle()
     }
 
     public func choose(_ bulb: BulbID) {
@@ -131,7 +148,7 @@ public final class LightStore {
         chosen = bulb
         reported = nil
         // Intents and targets were meant for the previous bulb.
-        awaitingReport = []
+        heldPowerToggle = false
         pending = nil
         target = LightPatch()
         expiryTokens = [:]
@@ -180,6 +197,8 @@ public final class LightStore {
     // MARK: Write path
 
     private func enqueue(_ patch: LightPatch) {
+        // A later scene or power change says outright what the light should be, so it replaces a held toggle.
+        if patch.isOn != nil { heldPowerToggle = false }
         for field in patch.fields { expiryTokens[field] = nil }
         target = target.merged(with: LightPatch(isOn: patch.isOn, brightness: patch.brightness, color: patch.color, effect: patch.effect))
         pending = pending.map { $0.merged(with: patch) } ?? patch
@@ -241,12 +260,15 @@ public final class LightStore {
             target.clear(field)
             expiryTokens[field] = nil
         }
-        if case .connected = connection, !reportedIsCurrent {
-            reportedIsCurrent = true
-            let waiting = awaitingReport
-            awaitingReport = []
-            for intent in waiting { intent() }
-        }
+        if case .connected = connection { decideHeldToggle() }
+    }
+
+    /// Called once the bulb has reported on this connection, or once it is clear that it will not.
+    private func decideHeldToggle() {
+        reportedIsCurrent = true
+        guard heldPowerToggle else { return }
+        heldPowerToggle = false
+        if let requested { setPower(!requested.isOn) }
     }
 
     // MARK: Link events
@@ -327,7 +349,9 @@ public final class LightStore {
         } catch LinkError.notPaired {
             if connection.bulb == bulb { connection = .needsPairing(bulb) }
         } catch {
-            // A failed first read leaves `reported` nil until the next notification.
+            // A failed first read leaves `reported` as it was until the next notification. A held toggle falls
+            // back to the last state seen and is not left waiting for a notification that may be long in coming.
+            if connection == .connected(bulb) { decideHeldToggle() }
         }
     }
 }
