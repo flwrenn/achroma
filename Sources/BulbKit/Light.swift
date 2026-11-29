@@ -53,6 +53,9 @@ public final class Light: Identifiable {
 
     public static let targetTimeout: Duration = .seconds(2)
 
+    /// On, or asked to be. A light told to turn on before its first state counts, so what follows the power reaches it.
+    var isHeadedOn: Bool { (target.isOn ?? reported?.isOn ?? false) != heldPowerToggle }
+
     /// `nil` once the store forgot this light, so a reference something still holds cannot reach the bulb again.
     private var link: (any BulbLink)?
     private let sleep: @Sendable (Duration) async throws -> Void

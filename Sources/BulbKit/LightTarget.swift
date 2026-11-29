@@ -45,7 +45,7 @@ public struct LightTarget: Identifiable {
 
     /// The members a brightness, color, or effect change reaches: those that are on, or every member when none is.
     private var lit: [Light] {
-        let on = lights.filter { $0.displayed?.isOn == true }
+        let on = lights.filter(\.isHeadedOn)
         return on.isEmpty ? lights : on
     }
 }

@@ -292,6 +292,18 @@ struct TwoLightsTests {
         #expect(link.writes(to: b).last == hex("010101"))
     }
 
+    @Test func aMemberTurnedOnBeforeItsFirstStateGetsTheBrightnessToo() async throws {
+        let c = BulbID(UUID())
+        store.add(c)
+        await report(first, on: false)
+        await report(second, on: false)
+        try all.setPower(true)
+        try all.setBrightness(Brightness(raw: 48)!)
+        link.send(.connected(c))
+        await eventually { !link.writes(to: c).isEmpty }
+        #expect(link.writes(to: c) == [hex("010101020130")])
+    }
+
     @Test func colorAndEffectsReachOnlyTheMembersThatAreOn() async throws {
         await report(second, on: false)
         try all.setColor(.white(Mireds(250)!))
