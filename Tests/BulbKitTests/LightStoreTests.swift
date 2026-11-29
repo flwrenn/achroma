@@ -20,7 +20,6 @@ final class FakeLink: BulbLink {
     func start() {}
     func connect(_ bulb: BulbID) {
         connects.append(bulb)
-        // As `CoreBluetoothLink.connect` refuses while Bluetooth is not powered on.
         if !powered { send(.disconnected(bulb, .unreachable)) }
     }
     func disconnect() { disconnects += 1 }
@@ -181,7 +180,7 @@ struct LightStoreTests {
 
     @Test func returningToTheReportedValueWaitsForTheBulbToConfirmIt() async {
         // Measured on the bulb: both acknowledgements arrive before any notification, so when the return to 125 is
-        // acknowledged the last report still says 125. The bulb then reports a dip (93 to 98) and comes back.
+        // acknowledged the last report still says 125. The bulb then reports a dip and comes back.
         store.setBrightness(Brightness(raw: 65)!)
         await eventually { link.writesWaiting == 1 }
         store.setBrightness(Brightness(raw: 125)!)
@@ -212,12 +211,13 @@ struct LightStoreTests {
         #expect(link.writes == [hex("020130")], "the queued 93 was sent to the newly chosen bulb")
     }
 
-    @Test func intentQueuedBehindAWriteSurvivesTheLinkDying() async {
+    @Test(arguments: [LinkError.unreachable, .other("CBErrorDomain 0")])
+    func intentQueuedBehindAWriteSurvivesTheLinkDying(of error: LinkError) async {
         store.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
         store.setBrightness(Brightness(raw: 93)!)
 
-        link.drop(bulb, .unreachable)
+        link.drop(bulb, error)
         await eventually { store.connection == .connecting(bulb) }
         #expect(store.displayed?.brightness.raw == 93)
 
@@ -246,12 +246,11 @@ struct LightStoreTests {
         await eventually { link.writesWaiting == 1 }
         store.setBrightness(Brightness(raw: 93)!)
 
-        // The store reconnects for the queued intent before it hears that Bluetooth went off, and the link refuses.
         link.drop(bulb, .unreachable)
         link.send(.bluetooth(.off))
         await eventually { link.connects.count == 2 }
         for _ in 0..<50 { await Task.yield() }
-        #expect(store.connection == .bluetoothOff)
+        #expect(store.connection == .bluetoothOff, "the link's refusal of a reconnect that raced the power-off read as unreachable")
 
         link.send(.bluetooth(.on))
         await eventually { link.connects.count == 3 }
@@ -392,6 +391,22 @@ struct LightStoreTests {
         sleeper.fire(.seconds(30))
         for _ in 0..<50 { await Task.yield() }
         #expect(link.disconnects == 0)
+    }
+
+    @Test func aFailedConnectKeepsTheQueuedIntentWithoutConnectingAgain() async {
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { store.connection == .unreachable(bulb) }
+        store.setBrightness(Brightness(raw: 93)!)
+        #expect(link.connects.count == 2)
+
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { store.connection == .unreachable(bulb) }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects.count == 2, "a bulb that is gone was retried without being asked")
+
+        store.retry()
+        link.send(.connected(bulb))
+        await eventually { link.writes == [hex("02015d")] }
     }
 
     @Test func retryReconnectsAnUnreachableBulb() async {
