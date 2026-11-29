@@ -24,7 +24,11 @@ final class FakeLink: BulbLink {
     }
     func disconnect() { disconnects += 1 }
     func setScanning(_ wanted: Bool) { scanning = wanted }
-    func readState() async throws -> Data { stateToRead }
+    var readFailure: LinkError?
+    func readState() async throws -> Data {
+        if let readFailure { throw readFailure }
+        return stateToRead
+    }
 
     func write(_ data: Data) async throws {
         guard ready else { throw LinkError.unreachable }
@@ -350,30 +354,66 @@ struct LightStoreTests {
         await releaseAndSwitchOffElsewhere()
         #expect(store.displayed?.isOn == true, "the last state seen is still shown")
 
-        store.whenCurrent { [store] in store.setPower(!(store.displayed?.isOn ?? false)) }
+        store.togglePower()
+        #expect(store.displayed?.isOn == false, "the press shows at once")
         #expect(store.connection == .connecting(bulb))
         link.send(.connected(bulb))
         await eventually { !link.writes.isEmpty }
         #expect(link.writes == [hex("010101")], "the toggle was decided on the state from before the release")
+        #expect(store.displayed?.isOn == true)
     }
 
-    @Test func anIntentThatDependsOnTheLightRunsAtOnceWhileConnected() {
-        var ran = false
-        store.whenCurrent { ran = true }
-        #expect(ran)
-    }
-
-    @Test func switchingBulbsDropsAnIntentWaitingForTheOldBulbsReport() async {
+    @Test func aSecondPressBeforeTheBulbReportsUndoesTheFirst() async {
         await releaseAndSwitchOffElsewhere()
-        var ran = false
-        store.whenCurrent { ran = true }
+        store.togglePower()
+        store.togglePower()
+        #expect(store.displayed?.isOn == true)
 
-        let other = BulbID(UUID())
-        store.choose(other)
-        link.send(.connected(other))
-        await eventually { store.reported != nil }
+        link.send(.connected(bulb))
+        await eventually { store.reported?.isOn == false }
         for _ in 0..<50 { await Task.yield() }
-        #expect(!ran)
+        #expect(link.writes.isEmpty)
+    }
+
+    @Test func aSceneChosenAfterAToggleIsNotUndoneByIt() async {
+        await releaseAndSwitchOffElsewhere()
+        store.togglePower()
+        store.apply(LightScene(name: "Bright", patch: ScenePatch(brightness: Brightness(raw: 254)!)))
+
+        link.send(.connected(bulb))
+        await eventually { link.writesWaiting == 1 }
+        link.completeWrite()
+        await eventually { store.reported?.isOn == false }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.writes == [hex("0101010201fe")], "the earlier toggle switched the scene's light off")
+    }
+
+    @Test func aFailedReconnectForgetsAToggleThatWasWaiting() async {
+        await releaseAndSwitchOffElsewhere()
+        store.togglePower()
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { store.connection == .unreachable(bulb) }
+        #expect(store.displayed?.isOn == true, "the press that went nowhere is no longer shown")
+
+        store.retry()
+        link.send(.connected(bulb))
+        await eventually { store.reported?.isOn == false }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.writes.isEmpty, "a press from before the failed connect fired later")
+    }
+
+    @Test func aToggleIsDecidedOnTheLastStateSeenWhenTheFirstReadFails() async {
+        await releaseAndSwitchOffElsewhere()
+        link.readFailure = .other("read failed")
+        store.togglePower()
+        link.send(.connected(bulb))
+        await eventually { !link.writes.isEmpty }
+        #expect(link.writes == [hex("010100")])
+    }
+
+    @Test func aPowerToggleWhileConnectedIsSentAtOnce() async {
+        store.togglePower()
+        await eventually { link.writes == [hex("010100")] }
     }
 
     @Test func idleReleaseStopsScanningUntilTheAppReopens() async {
