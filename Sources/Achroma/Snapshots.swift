@@ -15,6 +15,8 @@ enum Snapshots {
         var allLights = false
         var lightsSidebar = false
         var addingLight = false
+        /// Adds and selects one more light whose bulb is not in range.
+        var lightOutOfRange = false
     }
 
     static let scenarios = [
@@ -24,6 +26,7 @@ enum Snapshots {
         Scenario(name: "window-3-lights-sidebars", surface: .window, lights: 3, lightsSidebar: true),
         Scenario(name: "window-6-lights-all", surface: .window, lights: 6, allLights: true),
         Scenario(name: "window-3-lights-add", surface: .window, lights: 3, addingLight: true),
+        Scenario(name: "window-3-lights-unreachable", surface: .window, lights: 3, lightOutOfRange: true),
         Scenario(name: "panel-1-light", surface: .panel, lights: 1),
         Scenario(name: "panel-3-lights-all", surface: .panel, lights: 3, allLights: true),
         Scenario(name: "panel-3-lights-one", surface: .panel, lights: 3),
@@ -65,6 +68,10 @@ enum Snapshots {
         if scenario.allLights { store.select(.all) }
         try wait("the simulated lights to connect") {
             store.lights.allSatisfy { $0.connection == .connected && $0.reported != nil && $0.name != nil }
+        }
+        if scenario.lightOutOfRange {
+            let light = store.add(BulbID(UUID()))
+            try wait("the light out of range to be given up") { light.connection == .unreachable }
         }
         let scenes = SceneStorage.seeds
         let presence = Presence(setInUse: { _ in }, setDiscovering: { _ in })

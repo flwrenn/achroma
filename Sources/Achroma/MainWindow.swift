@@ -126,7 +126,11 @@ struct MainWindow: View {
             case .add:
                 BulbChooser(compact: false, adding: true)
             case let .message(message):
-                StageMessageView(message: message, presentation: presentation, compact: false)
+                VStack(spacing: 28) {
+                    // A light that cannot be controlled must not hide the way to the ones that can.
+                    if store.lights.count > 1, message.concernsTarget { Orbit(columnWidth: width) }
+                    StageMessageView(message: message, presentation: presentation, compact: false)
+                }
             }
         }
         .frame(maxWidth: 340)
