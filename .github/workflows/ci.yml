@@ -14,11 +14,8 @@ permissions:
 
 jobs:
   test:
-    # A branch in this repository gets its run from the push, and that run's
-    # result shows on the pull request. Only a fork's pull request runs here.
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: xcode-27
-    timeout-minutes: 10
+    timeout-minutes: 5
     env:
       # The toolchain the code is developed with. The step below fails if the
       # image drops this Xcode, so the pin cannot drift silently.
