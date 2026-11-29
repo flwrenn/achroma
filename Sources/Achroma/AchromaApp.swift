@@ -34,6 +34,10 @@ struct AchromaApp: App {
             Image(systemName: store.displayed?.isOn == true ? "lightbulb.fill" : "lightbulb")
         }
         .menuBarExtraStyle(.window)
+
+        Settings {
+            SettingsView()
+        }
     }
 }
 
