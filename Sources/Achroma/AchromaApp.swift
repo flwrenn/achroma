@@ -11,7 +11,7 @@ struct AchromaApp: App {
     init() {
         let store = Launch.makeStore()
         _store = State(initialValue: store)
-        _presence = State(initialValue: Presence(setInUse: store.setInUse))
+        _presence = State(initialValue: Presence(setInUse: store.setInUse, setDiscovering: store.setDiscovering))
         scenes = SceneStorage(defaults: Launch.defaults).load()
     }
 

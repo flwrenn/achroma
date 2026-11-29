@@ -19,7 +19,7 @@ struct MenuPanel: View {
                 switch presentation.stage {
                 case let .controls(state):
                     controls(state, look, name: presentation.name)
-                case .choose:
+                case .choose, .add:
                     BulbChooser(compact: true)
                 case let .message(message):
                     StageMessageView(message: message, presentation: presentation, compact: true)

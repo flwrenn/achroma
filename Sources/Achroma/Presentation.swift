@@ -7,7 +7,10 @@ struct Presentation {
 
     enum Stage: Equatable {
         case controls(LightState)
+        /// The first light.
         case choose
+        /// One more light, with the others to go back to.
+        case add
         case message(Message)
     }
 
@@ -38,6 +41,9 @@ struct Presentation {
     let status: String
     let tone: Tone
     let stage: Stage
+    /// The state the controls show, also while adding a light has taken the stage from them. The scenes sidebar
+    /// follows this, so it does not go blank behind the chooser.
+    let controlled: LightState?
     /// Shown above the controls when a bulb dropped but its last state is still on screen.
     let alert: String?
     /// Several lights are selected and some still need pairing, which only happens one light at a time.
@@ -46,19 +52,22 @@ struct Presentation {
     let isQuiet: Bool
 
     @MainActor
-    init(store: LightStore) {
-        self.init(bluetooth: store.bluetooth, target: store.target.map { target in
+    init(store: LightStore, adding: Bool = false) {
+        let target = store.target.map { target in
             Target(id: target.id, members: target.lights.map { Member(name: $0.name, connection: $0.connection) }, displayed: target.displayed)
-        })
+        }
+        self.init(bluetooth: store.bluetooth, target: target, adding: adding)
     }
 
-    init(bluetooth: BluetoothAvailability, target: Target?) {
+    /// - Parameter adding: the user asked to add a light. Shown once Bluetooth is on, in place of the target's stage.
+    init(bluetooth: BluetoothAvailability, target: Target?, adding: Bool = false) {
         let name = Self.name(target?.id, light: target?.members.first?.name)
         self.name = name
         let controlsOr: (Message) -> Stage = { message in (target?.displayed).map(Stage.controls) ?? .message(message) }
         var alert: String?
         var pairingHint: String?
         var isQuiet = false
+        let stage: Stage
         switch (bluetooth, target) {
         case (.pending(awaitingPermission: true), _):
             (status, tone, stage) = ("Waiting for Bluetooth access", .pending, .message(.awaitingPermission))
@@ -114,6 +123,8 @@ struct Presentation {
                 }
             }
         }
+        controlled = if case let .controls(state) = stage { state } else { nil }
+        self.stage = adding && bluetooth == .on && target != nil ? .add : stage
         self.alert = alert
         self.pairingHint = pairingHint
         self.isQuiet = isQuiet

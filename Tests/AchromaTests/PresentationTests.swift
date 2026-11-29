@@ -107,6 +107,7 @@ struct LightPresentationTests {
         #expect(shown.stage == .controls(state))
         #expect(shown.alert == "Can't reach Desk lamp. Close the Hue app on your phone and try again.")
         #expect(light(.unreachable, displayed: nil).stage == .message(.unreachable))
+        #expect(light(.unreachable, displayed: nil).controlled == nil)
     }
 
     @Test func aLightThatNeedsPairingShowsThePairingStepsAndNoHint() {
@@ -114,6 +115,18 @@ struct LightPresentationTests {
         #expect(shown.status == "Not paired")
         #expect(shown.stage == .message(.needsPairing))
         #expect(shown.pairingHint == nil)
+    }
+
+    @Test func addingALightTakesTheStageOnceBluetoothIsOnAndKeepsTheHeader() {
+        let target = Presentation.Target(id: .light(BulbID(UUID())), members: [.init(name: "Desk lamp", connection: .connected)], displayed: state)
+        let shown = Presentation(bluetooth: .on, target: target, adding: true)
+        #expect(shown.stage == .add)
+        #expect(shown.controlled == state, "the scenes sidebar lost the light behind the chooser")
+        #expect(shown.name == "Desk lamp")
+        #expect(shown.status == "Connected over Bluetooth")
+
+        #expect(Presentation(bluetooth: .off, target: target, adding: true).stage == .message(.bluetoothOff))
+        #expect(Presentation(bluetooth: .on, target: nil, adding: true).stage == .choose, "with no light yet there is nothing to go back to")
     }
 
     @Test func noLightAtAllAsksToChooseOne() {

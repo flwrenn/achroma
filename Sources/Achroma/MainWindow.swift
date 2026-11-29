@@ -18,7 +18,7 @@ struct MainWindow: View {
     @State private var temperatureKnobLateral = 0.0
 
     var body: some View {
-        let presentation = Presentation(store: store)
+        let presentation = Presentation(store: store, adding: presence.addingLight)
         LightTimeline(target: store.target) { look in
             VStack(spacing: 0) {
                 header(presentation, look)
@@ -123,6 +123,8 @@ struct MainWindow: View {
                 controls(state, look, name: presentation.name, columnWidth: width)
             case .choose:
                 BulbChooser(compact: false)
+            case .add:
+                BulbChooser(compact: false, adding: true)
             case let .message(message):
                 StageMessageView(message: message, presentation: presentation, compact: false)
             }
@@ -185,7 +187,7 @@ struct MainWindow: View {
 
     @ViewBuilder
     private func sidebar(_ presentation: Presentation) -> some View {
-        let state: LightState? = if case let .controls(state) = presentation.stage { state } else { nil }
+        let state = presentation.controlled
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle("Scenes").padding(.bottom, 6)

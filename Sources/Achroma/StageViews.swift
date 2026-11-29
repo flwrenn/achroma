@@ -88,14 +88,17 @@ struct PairingSteps: View {
     }
 }
 
-/// Lists the bulbs in range that are not remembered yet.
+/// Lists the bulbs in range that are not remembered yet: the first light to choose, or one more to add.
 struct BulbChooser: View {
     let compact: Bool
+    /// There are lights to go back to, so the chooser can be cancelled.
+    var adding = false
     @Environment(LightStore.self) private var store
+    @Environment(Presence.self) private var presence
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Choose a light")
+            Text(adding ? "Add a light" : "Choose a light")
                 .font(.system(size: compact ? 14 : 17, weight: .semibold))
                 .foregroundStyle(Theme.text)
             if store.nearby.isEmpty {
@@ -107,7 +110,10 @@ struct BulbChooser: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(store.nearby.sorted { $0.rssi > $1.rssi }) { bulb in
-                        Button { store.add(bulb.id) } label: {
+                        Button {
+                            store.add(bulb.id)
+                            presence.addingLight = false
+                        } label: {
                             HStack {
                                 Text(bulb.name).font(.system(size: 14)).foregroundStyle(Theme.text)
                                 Spacer()
@@ -127,6 +133,10 @@ struct BulbChooser: View {
                 .font(.system(size: 12))
                 .foregroundStyle(Theme.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            if adding {
+                TextLink(title: "Cancel") { presence.addingLight = false }
+                    .padding(.leading, -4)
+            }
         }
         .frame(maxWidth: compact ? .infinity : 320, alignment: .leading)
     }

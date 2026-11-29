@@ -55,25 +55,37 @@ struct WindowBridge: NSViewRepresentable {
     }
 }
 
-/// Tells the store when the window or the panel is on screen, so it can release the bulb when both are gone.
+/// Tells the store when the window or the panel is on screen, so it can release the bulb when both are gone, and
+/// when the window lists bulbs to add, so it keeps looking for them exactly that long.
 @MainActor @Observable
 final class Presence {
     private let setInUse: (Bool) -> Void
+    private let setDiscovering: (Bool) -> Void
     private var inUse = false
+    private var discovering = false
 
     var windowVisible = false { didSet { update() } }
     var panelVisible = false { didSet { update() } }
+    /// The window shows the bulbs in range in place of its controls, to add one.
+    var addingLight = false { didSet { update() } }
 
-    init(setInUse: @escaping (Bool) -> Void) {
+    init(setInUse: @escaping (Bool) -> Void, setDiscovering: @escaping (Bool) -> Void) {
         self.setInUse = setInUse
+        self.setDiscovering = setDiscovering
         // Until a window reports in, nothing is on screen. A window appearing cancels the idle timer.
         setInUse(false)
     }
 
     private func update() {
         let now = windowVisible || panelVisible
-        guard now != inUse else { return }
-        inUse = now
-        setInUse(now)
+        if now != inUse {
+            inUse = now
+            setInUse(now)
+        }
+        let listing = addingLight && windowVisible
+        if listing != discovering {
+            discovering = listing
+            setDiscovering(listing)
+        }
     }
 }

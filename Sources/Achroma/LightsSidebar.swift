@@ -32,9 +32,10 @@ enum Sidebar: CaseIterable {
     }
 }
 
-/// Every target as a row. Clicking one selects it.
+/// Every target as a row, and the way to add a light. Clicking a row selects it.
 struct LightsSidebar: View {
     @Environment(LightStore.self) private var store
+    @Environment(Presence.self) private var presence
 
     var body: some View {
         ScrollView {
@@ -43,6 +44,12 @@ struct LightsSidebar: View {
                 ForEach(Array(store.targets.enumerated()), id: \.element.id) { index, target in
                     if index > 0 { Theme.rowDivider.frame(height: 1) }
                     row(target)
+                }
+                // With no light yet, the window is already the chooser.
+                if !store.lights.isEmpty {
+                    TextLink(title: "Add a light") { presence.addingLight = true }
+                        .padding(.top, 12)
+                        .padding(.leading, 2)
                 }
             }
             .padding(.top, 6)
@@ -55,7 +62,10 @@ struct LightsSidebar: View {
     private func row(_ target: LightTarget) -> some View {
         let selected = target.id == store.selection
         let status = status(target)
-        return Button { store.select(target.id) } label: {
+        return Button {
+            presence.addingLight = false
+            store.select(target.id)
+        } label: {
             HStack(spacing: 10) {
                 switch target.id {
                 case .all:

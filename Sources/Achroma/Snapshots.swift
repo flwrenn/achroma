@@ -14,6 +14,7 @@ enum Snapshots {
         let lights: Int
         var allLights = false
         var lightsSidebar = false
+        var addingLight = false
     }
 
     static let scenarios = [
@@ -22,6 +23,7 @@ enum Snapshots {
         Scenario(name: "window-3-lights-all", surface: .window, lights: 3, allLights: true),
         Scenario(name: "window-3-lights-sidebars", surface: .window, lights: 3, lightsSidebar: true),
         Scenario(name: "window-6-lights-all", surface: .window, lights: 6, allLights: true),
+        Scenario(name: "window-3-lights-add", surface: .window, lights: 3, addingLight: true),
         Scenario(name: "panel-1-light", surface: .panel, lights: 1),
         Scenario(name: "panel-3-lights-all", surface: .panel, lights: 3, allLights: true),
         Scenario(name: "panel-3-lights-one", surface: .panel, lights: 3),
@@ -57,15 +59,16 @@ enum Snapshots {
     }
 
     private static func render(_ scenario: Scenario) throws -> Data {
-        // Zero lights connect only while the store is in use, and it stays in use: nothing here reports a window
-        // closed, so the idle release never starts.
+        // Lights connect only while the store is in use. It stays in use here: the Presence below is not wired to
+        // it, so the idle release never starts.
         let store = Simulation.store(lights: scenario.lights, defaults: nil, connectDelay: .zero)
         if scenario.allLights { store.select(.all) }
         try wait("the simulated lights to connect") {
             store.lights.allSatisfy { $0.connection == .connected && $0.reported != nil && $0.name != nil }
         }
         let scenes = SceneStorage.seeds
-        let presence = Presence(setInUse: { _ in })
+        let presence = Presence(setInUse: { _ in }, setDiscovering: { _ in })
+        presence.addingLight = scenario.addingLight
         switch scenario.surface {
         case .window:
             Launch.defaults.set(true, forKey: "sidebarOpen")
