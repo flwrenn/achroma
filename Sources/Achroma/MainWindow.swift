@@ -17,7 +17,7 @@ struct MainWindow: View {
 
     var body: some View {
         let presentation = Presentation(store: store)
-        LightTimeline(state: store.target?.displayed) { look in
+        LightTimeline(target: store.target) { look in
             VStack(spacing: 0) {
                 header(presentation, look)
                 if let alert = presentation.alert {
@@ -120,7 +120,7 @@ struct MainWindow: View {
         VStack(spacing: 0) {
             Orb(look: look, size: 132, name: name) { store.target?.togglePower() }
             VStack(spacing: 0) {
-                Text(Describe.light(state))
+                Text(store.target.map { Describe.target($0, state) } ?? Describe.light(state))
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.secondary)
                     .padding(.top, 22)

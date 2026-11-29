@@ -3,18 +3,34 @@ import SwiftUI
 
 // MARK: Live color
 
-/// Gives its content the light's look, ticking only while an effect runs and motion is allowed.
+/// Gives its content the look of a light or a target, ticking only while an effect runs and motion is allowed.
 struct LightTimeline<Content: View>: View {
-    let state: LightState?
-    @ViewBuilder let content: (LightLook) -> Content
+    private let effectRuns: Bool
+    private let look: @MainActor (Date) -> LightLook
+    private let content: (LightLook) -> Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    init(state: LightState?, @ViewBuilder content: @escaping (LightLook) -> Content) {
+        effectRuns = state?.showsEffect == true
+        look = { LightLook(state: state, date: $0) }
+        self.content = content
+    }
+
+    init(target: LightTarget?, @ViewBuilder content: @escaping (LightLook) -> Content) {
+        effectRuns = target?.lights.contains { $0.displayed?.showsEffect == true } == true
+        look = { LightLook(target: target, date: $0) }
+        self.content = content
+    }
+
     var body: some View {
-        let animating = state?.isOn == true && state?.effect != nil && !reduceMotion
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating)) { context in
-            content(LightLook(state: state, date: context.date))
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !effectRuns || reduceMotion)) { context in
+            content(look(context.date))
         }
     }
+}
+
+private extension LightState {
+    var showsEffect: Bool { isOn && effect != nil }
 }
 
 /// Where the orb sits, so the glow behind everything can center on it.
@@ -191,7 +207,7 @@ struct BrightnessPill: View {
             let fill = cap + fraction * (width - cap)
             ZStack(alignment: .leading) {
                 Theme.track
-                look.color.frame(width: fill)
+                Rectangle().fill(look.fillStyle).frame(width: fill)
                 RoundedRectangle(cornerRadius: 3)
                     .fill(Theme.base.opacity(0.4))
                     .frame(width: 6, height: height * 0.44)
@@ -754,7 +770,7 @@ struct PowerSwitch: View {
     var body: some View {
         Button(action: action) {
             Capsule()
-                .fill(isOn ? look.color : Theme.text.opacity(0.16))
+                .fill(isOn ? look.fillStyle : AnyShapeStyle(Theme.text.opacity(0.16)))
                 .frame(width: 38, height: 22)
                 .overlay(alignment: isOn ? .trailing : .leading) {
                     Circle().fill(isOn ? .white : Theme.text).frame(width: 18, height: 18).padding(2)

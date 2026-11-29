@@ -14,7 +14,7 @@ struct MenuPanel: View {
 
     var body: some View {
         let presentation = Presentation(store: store)
-        LightTimeline(state: store.target?.displayed) { look in
+        LightTimeline(target: store.target) { look in
             VStack(alignment: .leading, spacing: 0) {
                 switch presentation.stage {
                 case let .controls(state):
