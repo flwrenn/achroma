@@ -2,7 +2,6 @@ import AppKit
 import BulbKit
 import SwiftUI
 
-@main
 struct AchromaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store: LightStore
@@ -10,10 +9,10 @@ struct AchromaApp: App {
     private let scenes: [LightScene]
 
     init() {
-        let store = LightStore(link: CoreBluetoothLink())
+        let store = Launch.makeStore()
         _store = State(initialValue: store)
         _presence = State(initialValue: Presence(setInUse: store.setInUse))
-        scenes = SceneStorage().load()
+        scenes = SceneStorage(defaults: Launch.defaults).load()
     }
 
     var body: some Scene {

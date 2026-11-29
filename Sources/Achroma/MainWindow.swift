@@ -7,7 +7,7 @@ struct MainWindow: View {
     @Environment(LightStore.self) private var store
     @Environment(Presence.self) private var presence
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("sidebarOpen") private var sidebarOpen = true
+    @AppStorage("sidebarOpen", store: Launch.defaults) private var sidebarOpen = true
     @State private var window: NSWindow?
     /// Holds the main column still while the window frame animates, so the controls do not slide.
     @State private var frozenMainWidth: CGFloat?
