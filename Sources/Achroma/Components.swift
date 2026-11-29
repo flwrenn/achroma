@@ -247,9 +247,11 @@ enum Strips {
     static let kelvinRange = 2000.0...6500.0
 
     static var temperature: AnyShapeStyle {
-        let stops = stride(from: 2000, through: 6500, by: 500).map { Color(ColorMath.rgb(kelvin: $0)) }
-        return AnyShapeStyle(LinearGradient(colors: stops, startPoint: .leading, endPoint: .trailing))
+        AnyShapeStyle(LinearGradient(colors: temperatureStops, startPoint: .leading, endPoint: .trailing))
     }
+
+    /// Warm to cool, evenly spaced across `kelvinRange`.
+    static let temperatureStops = stride(from: 2000, through: 6500, by: 500).map { Color(ColorMath.rgb(kelvin: $0)) }
 
     static var hue: AnyShapeStyle {
         AnyShapeStyle(LinearGradient(colors: hueStops, startPoint: .leading, endPoint: .trailing))
@@ -339,11 +341,7 @@ struct ColorWheel: View {
                 Circle().fill(AngularGradient(colors: Strips.hueStops, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
                 Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: radius))
                 Circle().strokeBorder(.white.opacity(0.08), lineWidth: 1)
-                Circle()
-                    .fill(Color(shown.rgb))
-                    .overlay(Circle().strokeBorder(Theme.text, lineWidth: 3))
-                    .frame(width: 26, height: 26)
-                    .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
+                PickerKnob(color: Color(shown.rgb))
                     .position(x: radius * (1 + shown.saturation * sin(angle)), y: radius * (1 - shown.saturation * cos(angle)))
                     .opacity(showsKnob || dragging != nil ? 1 : 0)
             }
@@ -376,6 +374,19 @@ struct ColorWheel: View {
         .accessibilityElement()
         .accessibilityLabel("Color")
         .accessibilityValue("\(Describe.name(shown)), saturation \(Int(shown.saturation * 100))%")
+    }
+}
+
+/// The handle on the color wheel and the temperature disc, filled with the color it picks.
+private struct PickerKnob: View {
+    let color: Color
+
+    var body: some View {
+        Circle()
+            .fill(color)
+            .overlay(Circle().strokeBorder(Theme.text, lineWidth: 3))
+            .frame(width: 26, height: 26)
+            .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
     }
 }
 
