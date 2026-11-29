@@ -2,13 +2,13 @@
 
 A native macOS app for controlling Philips Hue Bluetooth bulbs directly from a Mac, with no Hue Bridge.
 
-Achroma talks to the bulb over Bluetooth Low Energy with CoreBluetooth. It covers power, brightness, white color temperature, full color, and the bulb's built-in effects, from a main window and a menu bar panel.
+Achroma talks to the bulb over Bluetooth Low Energy with CoreBluetooth. It covers power, brightness, white color temperature, full color, and the bulb's built-in effects, from a main window and a menu bar panel. It can hold several bulbs at once and control each on its own or all of them together.
 
 ![Achroma's window: a glowing orb in the light's color, the white temperature disc, the brightness slider, and the scenes and effects sidebar](docs/screenshot.png)
 
 ## Status
 
-Early development. Tested against one LCA012 (Hue White and Color Ambiance) bulb on firmware 1.164.2.
+Early development. Tested against one LCA012 (Hue White and Color Ambiance) bulb on firmware 1.164.2. Controlling several bulbs is covered by tests on a simulated link and has not been run on more than one real bulb.
 
 ## Build and run
 
@@ -23,7 +23,7 @@ swift test           # codec, store, color math, and temperature disc tests
 
 Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. Each rebuild changes that signature, so macOS re-checks Bluetooth access on the next launch, and the window shows "Waiting for Bluetooth access" until it does. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.
 
-Achroma opens a window and a menu bar item. Closing the window keeps the menu bar item. About 30 seconds after both are closed, Achroma lets go of the bulb so the phone's Hue app can reach it. The next change reconnects.
+Achroma opens a window and a menu bar item. Closing the window keeps the menu bar item. About 30 seconds after both are closed, Achroma lets go of every bulb so the phone's Hue app can reach them. Opening either one reconnects.
 
 To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,). Started that way, Achroma sits in the menu bar without opening its window and does not connect to the bulb until you open the panel or the window. Opening Achroma again from the Dock or a launcher brings the window up.
 
@@ -38,6 +38,12 @@ The bulb accepts a new Bluetooth pairing only while it is discoverable:
 3. Connect from Achroma and accept the macOS pairing prompt.
 
 The phone stays paired. A factory reset also opens pairing, but it removes the bulb from the phone.
+
+## More than one light
+
+Open the lights sidebar with the button at the left of the title bar and choose **Add a light**. Each bulb needs its own pairing, as above. With two or more lights, the window shows every light as an orb and the menu bar panel gives each one a switch. **All lights** controls them together: brightness, color, and effects reach the lights that are on, and power and scenes reach all of them.
+
+While the window or the panel is open, Achroma holds every light you added, so the phone's Hue app cannot reach them until Achroma has let go.
 
 ## Protocol notes
 

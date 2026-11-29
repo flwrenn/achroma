@@ -1,6 +1,6 @@
 # Architecture
 
-Achroma controls one Philips Hue Bluetooth bulb from macOS. This document fixes the module boundaries and core types before the UI is built.
+Achroma controls Philips Hue Bluetooth bulbs from macOS, one or several. This document fixes the module boundaries and core types.
 
 ## Build
 
@@ -13,13 +13,16 @@ Sources/BulbKit/              library: protocol, Bluetooth link, state store
   HueCodec.swift              pure encode/decode of the bulb's bytes
   BulbLink.swift              the link protocol, LinkEvent, LinkError, BulbID
   CoreBluetoothLink.swift     CoreBluetooth adapter behind the protocol
-  LightStore.swift            @Observable state owner, the only thing views talk to
+  Light.swift                 @Observable, one per remembered bulb: its connection, state, and write queue
+  LightStore.swift            @Observable owner of what the lights share: Bluetooth, the list, the selection
+  LightTarget.swift           what the controls act on: one light, or all of them
+  SimulatedLink.swift         a link with no Bluetooth, for --simulate and --snapshot
   Scenes.swift                LightScene and its UserDefaults storage
   ColorMath.swift             wheel hue/saturation <-> CIE xy clamped to gamut C, xy and kelvin -> display RGB
-Sources/Achroma/              executable: SwiftUI app, window, menu bar panel, and Settings
+Sources/Achroma/              executable: SwiftUI app, window, menu bar panel, and Settings, plus the --simulate and --snapshot modes
 Sources/achroma-cli/          executable: drives a real bulb through LightStore, for testing without the UI
-Tests/BulbKitTests/           codec tests on captured bytes, store tests on a fake link
-Tests/AchromaTests/           where the temperature disc's knob may sit and what temperature each spot means
+Tests/BulbKitTests/           codec tests on captured bytes, light and store tests on a fake link
+Tests/AchromaTests/           orbit layout, presentation, launch modes, and the temperature disc's geometry
 scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app, ad-hoc codesign
 ```
 
@@ -94,6 +97,8 @@ Everything goes through characteristic `932c32bd-0007-…`, a list of TLV record
 enum HueCodec {
     static func decodeState(_ bytes: Data) throws -> LightState
     static func encode(_ patch: LightPatch) -> Data
+    static func decodePatch(_ bytes: Data) throws -> LightPatch   // the bulb's side of a write, for SimulatedLink
+    static func encode(_ state: LightState) -> Data               // a full snapshot, for SimulatedLink
 }
 ```
 
@@ -110,6 +115,17 @@ Fixtures captured from the real LCA012 bulb:
 | `0101010201440404427e3d6a060101080180` | on, brightness 68, xy, candle at speed 128 |
 | `02013005020a00` | encode: brightness 48 over 1 s |
 
+## Shapes considered for several lights
+
+| | One store, a record per bulb | One `Light` per bulb, a store for what they share |
+|---|---|---|
+| Per-bulb write path | every method takes a bulb id and looks its record up | the single-bulb state machine, unchanged, one instance per bulb |
+| Owner of Bluetooth, the list, the selection | the same class as every bulb's queue | `LightStore` only |
+| What views control | a store plus an id | a `LightTarget`: one light, or all of them |
+| One bulb | a dictionary with one entry and the same lookups | a list of one |
+
+Chosen: one `Light` per bulb. The write path was measured on a real bulb, so it moved as it was instead of being rewritten around an index.
+
 ## BulbLink (CoreBluetooth adapter)
 
 ```swift
@@ -117,48 +133,47 @@ struct BulbID: Hashable, Codable { let uuid: UUID }  // CoreBluetooth peripheral
 
 @MainActor protocol BulbLink: AnyObject {         // main actor: the store calls it, CoreBluetooth delivers on the main queue
     var events: AsyncStream<LinkEvent> { get }
-    func start()                                  // power-on, scan for FE0F
-    func connect(_ bulb: BulbID)                  // discovered or retrieved by identifier; waits for power-on
-    func disconnect()
-    func setScanning(_ wanted: Bool)              // scans while wanted and no bulb is connected; starts out wanted
-    func write(_ data: Data) async throws         // to 0007, with response
-    func readState() async throws -> Data         // from 0007
+    func start()                                  // power-on
+    func connect(_ bulb: BulbID)                  // discovered or retrieved by identifier; one session per bulb
+    func disconnect(_ bulb: BulbID)
+    func setScanning(_ wanted: Bool)              // scans for FE0F exactly while wanted and Bluetooth is on
+    func write(_ data: Data, to bulb: BulbID) async throws    // to 0007, with response
+    func readState(of bulb: BulbID) async throws -> Data      // from 0007
 }
 
 enum LinkEvent {
     case bluetooth(BluetoothAvailability)         // .on, .off, .unauthorized, .pending(awaitingPermission:)
     case discovered(BulbID, name: String, rssi: Int)
     case connected(BulbID)                        // after 0007 is found and notifying
-    case state(Data)                              // 0007 notification, a full snapshot
+    case state(BulbID, Data)                      // 0007 notification, a full snapshot
     case disconnected(BulbID, LinkError?)         // nil when the disconnect was requested
 }
 
 enum LinkError: Error { case notPaired, unreachable, other(String) }
 ```
 
+The link holds one session per bulb, keyed by the peripheral's identifier. Each session has its own connect timeout, its own write in flight, and its own read in flight, so two bulbs never wait on each other. Losing Bluetooth power ends every session.
+
 Two facts the adapter owns, both found on the real bulb:
 
 - Service discovery must be limited to `932c32bd-0000-…`. Unfiltered discovery fails because macOS blocks one unrelated characteristic.
 - A read or write that fails with "insufficient authentication" or "insufficient encryption" maps to `LinkError.notPaired`. The UI answers it with the Make Discoverable steps.
 
-Scanning matches advertisements carrying service `FE0F`. It runs while it is wanted and no bulb is connected. The store turns it off at the idle release and back on when the app is in use again, so an app that sits in the menu bar does not scan. Measured on the bulb: after an idle release with scanning off, reopening reconnects in about 1 s.
+Scanning matches advertisements carrying service `FE0F`. The link scans exactly when told, and the store decides when: until the idle release, while the UI lists bulbs to add, while there are no lights, or while some light is not connected. With one light that is the old rule, scan until it connects. An app that sits in the menu bar does not scan. Measured on the bulb: after an idle release with scanning off, reopening reconnects in about 1 s.
 
-The chosen bulb's CoreBluetooth identifier is remembered in `UserDefaults` by `LightStore.choose` and retrieved directly on later launches. The store owns the memory, so the link holds no preferences.
+The link holds no preferences. The store remembers the lights.
 
-## LightStore (the only state owner)
+## Light (one bulb's state)
 
 ```swift
-@MainActor @Observable final class LightStore {
+@MainActor @Observable final class Light: Identifiable {
+    let id: BulbID
+    private(set) var name: String?                // advertised name, remembered so it shows before the bulb is seen again
     private(set) var connection: Connection
     private(set) var reported: LightState?        // last state the bulb sent
     var displayed: LightState? { get }            // reported with the target overlay applied
-    private(set) var discovered: [DiscoveredBulb]
     private(set) var lastWriteError: LinkError?   // why the most recent write failed, nil once one succeeds
-    private(set) var bulbName: String?            // chosen bulb's advertised name, remembered in UserDefaults
     var isSettled: Bool { get }                   // nothing pending, in flight, or awaiting confirmation
-
-    init(link: any BulbLink, defaults: UserDefaults? = .standard,
-         idleDisconnectDelay: Duration = .seconds(30), sleep: ... = Task.sleep)
 
     func setPower(_ on: Bool)
     func togglePower()                            // held until the bulb reports, when `reported` is not current
@@ -167,48 +182,108 @@ The chosen bulb's CoreBluetooth identifier is remembered in `UserDefaults` by `L
     func startEffect(_ effect: Effect, speed: UInt8)
     func stopEffect()
     func apply(_ scene: LightScene)
-    func choose(_ bulb: BulbID)
     func retry()                                  // reconnect from unreachable, needsPairing, or idle
-    func setInUse(_ inUse: Bool)                  // the idle disconnect hook
 }
 
 enum Connection: Equatable {
-    case bluetoothStarting(awaitingPermission: Bool)   // initial; nothing connects until Bluetooth is on
-    case bluetoothOff, unauthorized
-    case searching
-    case connecting(BulbID)
-    case connected(BulbID)
-    case needsPairing(BulbID)
-    case unreachable(BulbID)
-    case idle(BulbID)                             // released after the idle delay; the next intent reconnects
+    case waitingForBluetooth                      // Bluetooth is not on; LightStore.bluetooth says why
+    case connecting, connected
+    case needsPairing, unreachable
+    case idle                                     // released after the idle delay; the next intent reconnects
 }
 ```
 
-The store owns waiting for Bluetooth. It asks the link to connect only after `.bluetooth(.on)`. Before that, `connection` is `.bluetoothStarting`, which the window shows as "Starting Bluetooth…" or, while macOS's permission check is undetermined, "Waiting for Bluetooth access". A rebuilt app gets a new ad-hoc signature, and macOS re-checks Bluetooth permission on its next launch; that check can stay pending until the user answers. The link used to park the connect silently in that state while the store showed "Connecting…", with no timeout running, so the window could say "Connecting…" forever.
+A `Light` is the only owner of its bulb's state and its write queue. The store creates lights and routes each link event to the light it names. Nothing else constructs one.
 
-The link reports `.pending` at start and when Bluetooth resets, refuses `connect` while not powered on by reporting the bulb unreachable, and sends `cancelPeripheralConnection` only while powered on (CoreBluetooth rejects it otherwise with "API MISUSE"). A connect can race the power-off, because the store hears about it one event later. The store therefore ignores a drop reported while Bluetooth is not on, so the refusal cannot replace "Bluetooth is off" with "unreachable". Connection steps are logged under subsystem `app.achroma`, category `link`: `log show --predicate 'subsystem == "app.achroma"' --last 5m`.
-
-`retry` after `needsPairing` disconnects first, because a link the bulb refused can stay up and `connect` ignores a bulb it already holds. CoreBluetooth answers that cancel later with `didDisconnectPeripheral`, which would end the new session on the same peripheral, so the link records the cancel and holds the new connect until the answer arrives (measured on the bulb: without this, the immediate reconnect failed 3 of 3 times). The requested drop reaches the store while it is `.connecting`, and the store stays connecting.
+`retry` after `needsPairing` disconnects first, because a link the bulb refused can stay up and `connect` ignores a bulb it already holds. CoreBluetooth answers that cancel later with `didDisconnectPeripheral`, which would end the new session on the same peripheral, so the link records the cancel and holds the new connect until the answer arrives (measured on the bulb: without this, the immediate reconnect failed 3 of 3 times). The requested drop reaches the light while it is `.connecting`, and the light stays connecting.
 
 The link records a cancel only when the peripheral is not already `.disconnected`, because a link the bulb dropped gets no answer. That check cannot see a drop whose callback is still on its way. Traced on macOS 27: `-[CBCentralManager handlePeripheralDisconnectionCompleted:]` sets `peripheral.state` and calls `didDisconnectPeripheral` in the same main-queue block, and it is the only disconnect handler the class has. No main-actor code runs between the two.
 
-`sleep` is injected so tests fire the 2 s target timeout and the idle delay by hand. `defaults: nil` remembers no bulb, which the CLI uses.
-
-Write path, a small state machine:
+Write path, a small state machine per light:
 
 - `pending: LightPatch?` collects intents while a write is in flight. Each new intent merges into it.
-- `inFlight: LightPatch?` holds the write the bulb has not acknowledged yet. When it finishes and `pending` is non-empty, the store sends `pending` as one write. A slider drag therefore costs one write per round trip, not one per mouse event.
-- When the link dies under a write, the link fails the write with `.unreachable`, whatever ended the session, and reports `.disconnected` with the reason after it. The store does not flush `pending` onto the dead link. It keeps the queued intents, and the `.disconnected` event reconnects for them. The write that was in flight is dropped. A failed connect does not reconnect by itself, so a bulb that is gone ends at `.unreachable` with the intents still queued for the next connection.
+- `inFlight: LightPatch?` holds the write the bulb has not acknowledged yet. When it finishes and `pending` is non-empty, the light sends `pending` as one write. A slider drag therefore costs one write per round trip, not one per mouse event.
+- When the link dies under a write, the link fails the write with `.unreachable`, whatever ended the session, and reports `.disconnected` with the reason after it. The light does not flush `pending` onto the dead link. It keeps the queued intents, and the `.disconnected` event reconnects for them. The write that was in flight is dropped. A failed connect does not reconnect by itself, so a bulb that is gone ends at `.unreachable` with the intents still queued for the next connection.
 
 Target overlay: the bulb notifies intermediate values during fades (measured: a 1 s fade sent `5d`, `3e`, `30`, about every 400 ms). `displayed` applies the latest requested value per field over `reported`, and a field's target clears when `reported` matches it or 2 s after its write completed, whichever comes first. A match counts only once the bulb has acknowledged the write carrying that value: while the field is still in `pending` or `inFlight`, a fade passing through the same value confirms nothing. This keeps sliders from jumping back mid-drag.
 
 Measured on the bulb with no transition in the write: the acknowledgement arrives 34 to 60 ms after the write, the first notification 120 to 400 ms after it, and the final value 510 to 790 ms after it. In 10 of 10 writes that changed the light, the acknowledgement came before every notification. So at the moment a write is acknowledged, `reported` is always older than the write, and it must not confirm the target. A brightness of 42 followed at once by the old 102 was reported as 93, 96, or 98 and then 102, so confirming from the old report would show that dip. A write that changes nothing gets no notification, and its target clears at the 2 s timeout.
 
-A power change moves the brightness too. Measured on the bulb resting at 102, in 4 of 4 toggles: switched on, it reported 63 or 66 and then 102, and switched off, 84 or 88 and then 102, with the passing value about 400 ms before the final one. The write carries only the power, so nothing overlaid that brightness and the percentage and slider jumped. A power intent therefore also holds the brightness the bulb last reported as a target, without writing it. It clears like any other target: when the bulb reports it again after the acknowledgement, or 2 s after the write completed. A failed write clears only the values it carried, so a failed power write leaves the brightness to that timeout. The hold is taken only while the store counts `reported` as current, by the rule the power toggle uses: the bulb has reported on the present connection, or its first read failed and the last state seen stands in.
+A power change moves the brightness too. Measured on the bulb resting at 102, in 4 of 4 toggles: switched on, it reported 63 or 66 and then 102, and switched off, 84 or 88 and then 102, with the passing value about 400 ms before the final one. The write carries only the power, so nothing overlaid that brightness and the percentage and slider jumped. A power intent therefore also holds the brightness the bulb last reported as a target, without writing it. It clears like any other target: when the bulb reports it again after the acknowledgement, or 2 s after the write completed. A failed write clears only the values it carried, so a failed power write leaves the brightness to that timeout. The hold is taken only while the light counts `reported` as current, by the rule the power toggle uses: the bulb has reported on the present connection, or its first read failed and the last state seen stands in.
 
-Connection lifetime: stay connected while the window or the menu bar panel is visible. Disconnect 30 s after both are closed, so the phone's Hue app can reach the bulb. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. The store then sits in `.idle(bulb)`, and an intent or `setInUse(true)` reconnects.
+State from before a release: `reported` survives an idle release or a drop, so the controls stay on screen, but the phone or a Hue automation may have changed the bulb since. A power toggle decided on that state would send the bulb the state it is already in, and the press would seem to do nothing (measured on the bulb once fixed: with the app released and the lamp switched on from elsewhere, a press on an orb that still read "turn on" switched the lamp off). `togglePower` therefore holds a toggle made before the bulb has reported on the present connection. The toggle shows at once in `displayed`, a second press undoes it, an intent that sets the power outright (a scene, a power change) replaces it, and a failed connect forgets it. The first report decides it: the bulb is switched to the opposite of what it reported. If the first read fails, the toggle falls back to the last state seen. A target of several lights does not hold: it switches all of them off when any is displayed on, and on when none is. Only the power toggle is treated this way. An effect toggle and "turn on if off" still decide on the state on screen, which the report corrects about a second after the app reopens.
 
-State from before a release: `reported` survives an idle release or a drop, so the controls stay on screen, but the phone or a Hue automation may have changed the bulb since. A power toggle decided on that state would send the bulb the state it is already in, and the press would seem to do nothing (measured on the bulb once fixed: with the app released and the lamp switched on from elsewhere, a press on an orb that still read "turn on" switched the lamp off). `togglePower` therefore holds a toggle made before the bulb has reported on the present connection. The toggle shows at once in `displayed`, a second press undoes it, an intent that sets the power outright (a scene, a power change) replaces it, and a failed connect forgets it. The first report decides it: the bulb is switched to the opposite of what it reported. If the first read fails, the toggle falls back to the last state seen. Only the power toggle is treated this way. An effect toggle and "turn on if off" still decide on the state on screen, which the report corrects about a second after the app reopens.
+## LightStore (what the lights share)
+
+```swift
+@MainActor @Observable final class LightStore {
+    private(set) var bluetooth: BluetoothAvailability   // .pending until the link reports
+    private(set) var lights: [Light]                    // remembered, in the order they were added
+    private(set) var discovered: [DiscoveredBulb]
+    var nearby: [DiscoveredBulb] { get }                // discovered and not yet added
+    private(set) var selection: LightTarget.ID?         // nil only while there are no lights
+    var target: LightTarget? { get }                    // the selection resolved
+
+    init(link: any BulbLink, defaults: UserDefaults? = .standard,
+         idleDisconnectDelay: Duration = .seconds(30), sleep: ... = Task.sleep)
+
+    func add(_ bulb: BulbID) -> Light                   // remembers, selects, and connects it
+    func forget(_ bulb: BulbID)                         // disconnects, removes, moves the selection
+    func select(_ id: LightTarget.ID)                   // ignored when it names nothing
+    func target(for id: LightTarget.ID) -> LightTarget?
+    func setInUse(_ inUse: Bool)                        // the idle disconnect hook, for every light
+    func setDiscovering(_ discovering: Bool)            // true while the UI lists bulbs to add
+}
+```
+
+The store owns waiting for Bluetooth. It asks the link to connect only after `.bluetooth(.on)`. Before that, `bluetooth` is `.pending` and every light is `.waitingForBluetooth`, which the window shows as "Starting Bluetooth…" or, while macOS's permission check is undetermined, "Waiting for Bluetooth access". A rebuilt app gets a new ad-hoc signature, and macOS re-checks Bluetooth permission on its next launch; that check can stay pending until the user answers. The link used to park the connect silently in that state while the store showed "Connecting…", with no timeout running, so the window could say "Connecting…" forever.
+
+The link reports `.pending` at start and when Bluetooth resets, refuses `connect` while not powered on by reporting the bulb unreachable, and sends `cancelPeripheralConnection` only while powered on (CoreBluetooth rejects it otherwise with "API MISUSE"). A connect can race the power-off, because the store hears about it one event later. The store therefore ignores a drop reported while Bluetooth is not on, so the refusal cannot replace "Bluetooth is off" with "unreachable". Connection steps are logged under subsystem `app.achroma`, category `link`, each with the bulb's identifier: `log show --predicate 'subsystem == "app.achroma"' --last 5m`.
+
+The selection is always valid while there are lights. `.all` needs two or more lights, and `.light(id)` needs a remembered light. `add` selects the new light. `forget` falls back to the first light that is left. The window and the menu bar panel share the one selection.
+
+Memory: `UserDefaults` key `lights` holds the remembered bulbs and their names as JSON, and `selection` holds the selected target. The single-bulb app remembered one bulb under `rememberedBulb` and `rememberedBulbName`. When `lights` is absent the store starts from those two keys and leaves them in place, because a build of the older app reads them from the same defaults domain. `defaults: nil` remembers nothing, which the CLI uses.
+
+`sleep` is injected so tests fire the 2 s target timeout and the idle delay by hand.
+
+Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it.
+
+## LightTarget (what the controls act on)
+
+```swift
+@MainActor struct LightTarget: Identifiable {
+    enum ID: Hashable, Codable { case all, light(BulbID) }
+    let id: ID
+    let lights: [Light]                           // one light, or every light for .all; never empty
+    var displayed: LightState? { get }
+    var isSettled: Bool { get }
+
+    func setPower(_ on: Bool)                     // every member
+    func togglePower()                            // one light: Light.togglePower; several: off if any is on, else on
+    func apply(_ scene: LightScene)               // every member
+    func retry()                                  // every member
+    func setBrightness(_ value: Brightness)       // members that are on, or every member when none is
+    func setColor(_ color: LightColor)            // same
+    func startEffect(_ effect: Effect, speed: UInt8)   // same
+    func stopEffect()                             // same
+}
+```
+
+A single light is a target with one member, and there is one code path. With one member, "the members that are on, or every member when none is" is always that light, so the rules reduce to the single-bulb behavior.
+
+For several members, `displayed` is on when any member is on. Its brightness is the mean of the members that are on, or of all members when none is. Its color and effect come from the first member that is on, and the effect shows only when every member that is on runs the same one. A brightness, color, or effect change leaves a light that is off alone. Power and scenes reach every light.
+
+Each member gets its own write. The writes are not synchronized, so the lights of a group change one after another, as fast as each bulb answers.
+
+## What was never run on real hardware
+
+One LCA012 bulb exists. Everything that needs a second bulb is proven only on the fake link in the tests and on `SimulatedLink`:
+
+- two sessions open at once in CoreBluetooth, and how many macOS holds reliably
+- scanning while one bulb is connected and another is not
+- two pairing prompts when two unbonded bulbs connect together
+- the order in which the lights of a group change
+- bulbs that are not color bulbs: every light is treated as a color light
 
 ## Scenes
 
@@ -229,18 +304,34 @@ Stored as JSON in `UserDefaults`. First launch seeds Reading, Wind down, Focus, 
 ## App (Achroma target)
 
 ```swift
-@main struct AchromaApp: App {
-    @State var store = LightStore(link: CoreBluetoothLink())
+@main enum Main { static func main() }            // --snapshot renders and exits; anything else starts AchromaApp
+
+struct AchromaApp: App {
+    @State var store = Launch.makeStore()         // CoreBluetoothLink, or SimulatedLink for --simulate
     var body: some Scene {
         Window("Achroma", id: "main") { MainWindow() }
-        MenuBarExtra { Panel() } label: { BulbIcon() }
+        MenuBarExtra { MenuPanel() } label: { BulbIcon() }
             .menuBarExtraStyle(.window)
         Settings { SettingsView() }               // Cmd+,: the "Open at login" toggle
     }
 }
 ```
 
-Views read `store.displayed` and `store.connection`, and call store intents. No view imports CoreBluetooth.
+Views read `store.target`, `store.lights`, and `store.bluetooth`, and call intents on a `LightTarget`. `Presentation` decides the name, the status line, the alert, and what fills the controls area for a target, in one place. No view imports CoreBluetooth.
+
+With one light the window and the panel are the single-bulb interface. From two lights on:
+
+- The orb becomes an orbit. The selected target sits in the center at full size and the others sit small beside it, in their order, half on each side. A click on a small orb selects it. A click on the center one switches its target on or off. `OrbitLayout` shrinks the small orbs and drops their names when a side would not fit the column.
+- "All lights" is a target like any light. It is drawn as a bouquet: one orb per light, overlapping inside the footprint of one orb, and the lights that are on blend as light does.
+- The lights sidebar on the left lists every target with its level and adds a light. It starts closed and opens on the window's left edge, so the controls do not move. Forgetting a light is in its row's context menu and in the pairing message.
+- The menu bar panel lists every target with its own switch above the controls.
+
+The orbit stays above a message about the selected light, so a light that cannot be reached never hides the others.
+
+Two launch modes exist for working on the interface without bulbs. Neither touches Bluetooth or the app's real settings.
+
+- `swift run Achroma --simulate [n]` runs the interface on `SimulatedLink` with n remembered lights (3 by default) and two more nearby to add.
+- `swift run Achroma --snapshot <dir>` draws the window and the panel into PNG files for a set of scenarios and exits. No window is shown. Use it to review a layout change, and compare `window-1-light.png` and `panel-1-light.png` before and after to see that one light still looks the same.
 
 ## Open at login
 
