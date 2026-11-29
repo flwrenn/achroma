@@ -25,26 +25,28 @@ public enum LinkEvent: Sendable, Equatable {
     case discovered(BulbID, name: String, rssi: Int)
     /// Emitted once the 0007 characteristic is found and notifying, so reads and writes can start.
     case connected(BulbID)
-    /// A 0007 notification.
-    case state(Data)
+    /// A 0007 notification from that bulb.
+    case state(BulbID, Data)
     /// `nil` error means the disconnect was requested.
     case disconnected(BulbID, LinkError?)
 }
 
+/// Carries one session per bulb, so several bulbs can be connected at once.
 @MainActor
 public protocol BulbLink: AnyObject {
     var events: AsyncStream<LinkEvent> { get }
-    /// Power on Bluetooth and scan for bulbs advertising service FE0F. Reports `.bluetooth(.pending)` until Bluetooth is on.
+    /// Power on Bluetooth. Reports `.bluetooth(.pending)` until Bluetooth is on.
     func start()
     /// Connects to a discovered bulb, or to a remembered one retrieved by identifier.
     /// Only valid once `.bluetooth(.on)` arrived; earlier it reports the bulb unreachable.
     func connect(_ bulb: BulbID)
-    func disconnect()
-    /// Scanning runs while it is wanted and no bulb is connected. It starts out wanted.
+    func disconnect(_ bulb: BulbID)
+    /// Scans for bulbs advertising service FE0F exactly while wanted and Bluetooth is on. The store decides when.
     func setScanning(_ wanted: Bool)
-    /// Writes to 0007 with response. Throws `.unreachable` when no link carried the write to an answer: none was up,
-    /// or it ended first. When the session ended, `.disconnected` says why. Other errors are the bulb's answer.
-    func write(_ data: Data) async throws
-    /// Reads 0007. Throws as `write` does.
-    func readState() async throws -> Data
+    /// Writes to the bulb's 0007 with response. Throws `.unreachable` when no link carried the write to an answer:
+    /// none was up, or it ended first. When the session ended, `.disconnected` says why. Other errors are the bulb's
+    /// answer.
+    func write(_ data: Data, to bulb: BulbID) async throws
+    /// Reads the bulb's 0007. Throws as `write` does.
+    func readState(of bulb: BulbID) async throws -> Data
 }

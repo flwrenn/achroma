@@ -40,10 +40,12 @@ public enum Connection: Equatable, Sendable {
 public final class LightStore {
     public private(set) var connection: Connection = .bluetoothStarting(awaitingPermission: false) {
         didSet {
-            if connection != oldValue { linkLog.notice("connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)") }
+            guard connection != oldValue else { return }
+            linkLog.notice("connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)")
             if case .connected = connection {} else { reportedIsCurrent = false }
             // No report is coming, so a held toggle must not fire on some later connection.
             if !connection.awaitsReport { heldPowerToggle = false }
+            updateScanning()
         }
     }
     /// The last state the bulb sent.
@@ -94,6 +96,8 @@ public final class LightStore {
     private var reportedIsCurrent = false
     /// A power toggle made while `reported` is not current, waiting for the bulb's report to decide it.
     private var heldPowerToggle = false
+    /// True from the idle release until the app is in use again. Nothing scans or connects by itself meanwhile.
+    private var released = false
 
     /// - Parameter defaults: where the chosen bulb is remembered. `nil` remembers nothing.
     public init(
@@ -118,6 +122,7 @@ public final class LightStore {
             chosen = BulbID(remembered)
             bulbName = defaults?.string(forKey: Self.rememberedNameKey)
         }
+        updateScanning()
     }
 
     // MARK: Intents
@@ -144,7 +149,7 @@ public final class LightStore {
 
     public func choose(_ bulb: BulbID) {
         guard bulb != chosen else { return }
-        if chosen != nil { link.disconnect() }
+        if let chosen { link.disconnect(chosen) }
         chosen = bulb
         reported = nil
         // Intents and targets were meant for the previous bulb.
@@ -164,7 +169,7 @@ public final class LightStore {
             connect(bulb)
         case let .needsPairing(bulb):
             // The refused link can stay up, so drop it to make the bulb ask for pairing again.
-            link.disconnect()
+            link.disconnect(bulb)
             connect(bulb)
         default:
             break
@@ -176,7 +181,8 @@ public final class LightStore {
         self.inUse = inUse
         idleToken += 1
         if inUse {
-            link.setScanning(true)
+            released = false
+            updateScanning()
             reconnectIfDropped()
             return
         }
@@ -189,9 +195,16 @@ public final class LightStore {
             case let .connecting(bulb), let .connected(bulb): self.connection = .idle(bulb)
             default: break
             }
-            self.link.setScanning(false)
-            self.link.disconnect()
+            self.released = true
+            self.updateScanning()
+            if let chosen = self.chosen { self.link.disconnect(chosen) }
         }
+    }
+
+    /// The link scans exactly when told. Scanning finds a bulb that is not connected, and stops with the idle release.
+    private func updateScanning() {
+        if case .connected = connection { return link.setScanning(false) }
+        link.setScanning(!released)
     }
 
     // MARK: Write path
@@ -210,7 +223,7 @@ public final class LightStore {
 
     private func flush() {
         guard inFlight == nil, let patch = pending else { return }
-        guard case .connected = connection else {
+        guard case let .connected(bulb) = connection else {
             reconnectIfDropped()
             return
         }
@@ -218,7 +231,7 @@ public final class LightStore {
         inFlight = patch
         Task {
             do {
-                try await link.write(HueCodec.encode(patch))
+                try await link.write(HueCodec.encode(patch), to: bulb)
                 writeFinished(patch, error: nil)
             } catch {
                 writeFinished(patch, error: error as? LinkError ?? .other(String(describing: error)))
@@ -325,7 +338,8 @@ public final class LightStore {
             connection = .connected(id)
             flush()
             Task { await readState(of: id) }
-        case let .state(data):
+        case let .state(id, data):
+            guard id == chosen else { return }
             if let state = try? HueCodec.decodeState(data) { receive(state) }
         case let .disconnected(id, error):
             // The link refuses a connect that raced the power-off by reporting the bulb unreachable.
@@ -352,7 +366,7 @@ public final class LightStore {
 
     private func readState(of bulb: BulbID) async {
         do {
-            receive(try HueCodec.decodeState(try await link.readState()))
+            receive(try HueCodec.decodeState(try await link.readState(of: bulb)))
         } catch LinkError.notPaired {
             if connection.bulb == bulb { connection = .needsPairing(bulb) }
         } catch {
