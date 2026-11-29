@@ -135,9 +135,11 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
             if session.peripheral.state != .disconnected { cancelling.insert(session.peripheral.identifier) }
             central?.cancelPeripheralConnection(session.peripheral)
         }
-        pendingWrite?.resume(throwing: error ?? .unreachable)
+        // Whatever ended the session, the operation it cut off never reached the bulb. The reason travels with
+        // `.disconnected`.
+        pendingWrite?.resume(throwing: LinkError.unreachable)
         pendingWrite = nil
-        pendingRead?.resume(throwing: error ?? .unreachable)
+        pendingRead?.resume(throwing: LinkError.unreachable)
         pendingRead = nil
         continuation.yield(.disconnected(BulbID(session.peripheral.identifier), error))
         scan()

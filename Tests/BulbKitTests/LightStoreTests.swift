@@ -49,10 +49,11 @@ final class FakeLink: BulbLink {
         continuation.yield(event)
     }
 
-    /// What `CoreBluetoothLink.end` does when the link dies: fails the write in flight, then reports the drop.
+    /// What `CoreBluetoothLink.end` does when the link dies: fails the write in flight as unreachable, then reports
+    /// the drop with its reason.
     func drop(_ bulb: BulbID, _ error: LinkError) {
         ready = false
-        while writesWaiting > 0 { completeWrite(throwing: error) }
+        while writesWaiting > 0 { completeWrite(throwing: .unreachable) }
         send(.disconnected(bulb, error))
     }
 }
