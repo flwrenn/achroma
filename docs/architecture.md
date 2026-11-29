@@ -19,6 +19,7 @@ Sources/BulbKit/              library: protocol, Bluetooth link, state store
 Sources/Achroma/              executable: SwiftUI app, window and menu bar panel
 Sources/achroma-cli/          executable: drives a real bulb through LightStore, for testing without the UI
 Tests/BulbKitTests/           codec tests on captured bytes, store tests on a fake link
+Tests/AchromaTests/           where the temperature disc's knob may sit and what temperature each spot means
 scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app, ad-hoc codesign
 ```
 
