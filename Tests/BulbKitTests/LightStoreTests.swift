@@ -249,12 +249,12 @@ struct LightStoreTests {
 
         link.drop(bulb, .unreachable)
         link.send(.bluetooth(.off))
-        await eventually { link.connects.count == 2 }
+        await eventually { store.connection == .bluetoothOff }
         for _ in 0..<50 { await Task.yield() }
         #expect(store.connection == .bluetoothOff, "the link's refusal of a reconnect that raced the power-off read as unreachable")
 
         link.send(.bluetooth(.on))
-        await eventually { link.connects.count == 3 }
+        await eventually { store.connection == .connecting(bulb) }
         link.send(.connected(bulb))
         await eventually { link.writes.last == hex("02015d") }
     }
