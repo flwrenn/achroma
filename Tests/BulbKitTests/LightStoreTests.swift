@@ -236,6 +236,30 @@ struct LightStoreTests {
         #expect(store.isSettled)
     }
 
+    @Test func aFailedPowerWriteKeepsAnAcknowledgedBrightness() async {
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        link.completeWrite()
+        await eventually { sleeper.isWaiting(for: .seconds(2)) }
+        store.setPower(false)
+        await eventually { link.writesWaiting == 1 }
+        link.completeWrite(throwing: .other("refused"))
+        await eventually { store.lastWriteError != nil }
+
+        notify(brightness: 0x4a)
+        await eventually { store.reported?.brightness.raw == 0x4a }
+        #expect(store.displayed?.brightness.raw == 48, "the failed power write dropped the brightness on its way")
+    }
+
+    @Test func aFailedBrightnessWriteIsNotKeptByAQueuedPowerWrite() async {
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setPower(false)
+        link.completeWrite(throwing: .other("refused"))
+        await eventually { link.writes.count == 2 }
+        #expect(store.displayed?.brightness.raw == 125, "a brightness that never reached the bulb is still shown")
+    }
+
     @Test func switchingBulbsDropsTheOldBulbsQueuedIntents() async {
         store.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }

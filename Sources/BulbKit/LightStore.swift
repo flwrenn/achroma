@@ -199,7 +199,10 @@ public final class LightStore {
     private func enqueue(_ patch: LightPatch) {
         // A later scene or power change says outright what the light should be, so it replaces a held toggle.
         if patch.isOn != nil { heldPowerToggle = false }
-        for field in patch.fields { expiryTokens[field] = nil }
+        for field in patch.movedFields { expiryTokens[field] = nil }
+        // A power change makes the bulb report its fade as brightness, so the brightness it rests on is held as a
+        // target. Only a current report says where it rests.
+        if patch.isOn != nil, reportedIsCurrent, target.brightness == nil { target.brightness = reported?.brightness }
         target = target.merged(with: LightPatch(isOn: patch.isOn, brightness: patch.brightness, color: patch.color, effect: patch.effect))
         pending = pending.map { $0.merged(with: patch) } ?? patch
         flush()
@@ -226,10 +229,14 @@ public final class LightStore {
     private func writeFinished(_ patch: LightPatch, error: LinkError?) {
         inFlight = nil
         lastWriteError = error
-        let superseded = pending?.fields ?? []
-        let settled = patch.fields.subtracting(superseded)
+        let superseded = pending?.movedFields ?? []
+        let settled = patch.movedFields.subtracting(superseded)
         if let error {
-            for field in settled { target.clear(field) }
+            // Only the values this write carried are lost with it. A brightness it would only have moved, held or
+            // on its way from an earlier write, times out instead.
+            let lost = patch.fields.subtracting(pending?.fields ?? [])
+            for field in lost { target.clear(field) }
+            for field in settled.subtracting(lost) { scheduleExpiry(field) }
             if error == .notPaired, let bulb = connection.bulb { connection = .needsPairing(bulb) }
         } else {
             for field in settled { scheduleExpiry(field) }
@@ -255,7 +262,7 @@ public final class LightStore {
     private func receive(_ state: LightState) {
         reported = state
         // A value queued or unacknowledged has not reached the bulb, so a fade passing through it confirms nothing.
-        let unsent = (pending?.fields ?? []).union(inFlight?.fields ?? [])
+        let unsent = (pending?.movedFields ?? []).union(inFlight?.movedFields ?? [])
         for field in target.fields.subtracting(unsent) where target.isConfirmed(field, by: state) {
             target.clear(field)
             expiryTokens[field] = nil
@@ -369,6 +376,10 @@ extension LightPatch {
         if effect != nil { fields.insert(.effect) }
         return fields
     }
+
+    /// The fields the bulb moves when it takes this write. A power change fades the brightness as well (measured:
+    /// switched on while resting at 102, the bulb reported 63 and then 102).
+    var movedFields: Set<Field> { isOn == nil ? fields : fields.union([.brightness]) }
 
     mutating func clear(_ field: Field) {
         switch field {
