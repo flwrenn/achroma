@@ -193,6 +193,9 @@ public final class LightStore {
         } else {
             for field in settled { scheduleExpiry(field) }
         }
+        // A dead link fails the write before its `.disconnected` arrives. Flushing now would hand the queued intents
+        // to that link, so they wait for the event.
+        if error == .unreachable, case .connected = connection { return }
         flush()
     }
 
@@ -268,7 +271,10 @@ public final class LightStore {
         case let .state(data):
             if let state = try? HueCodec.decodeState(data) { receive(state) }
         case let .disconnected(id, error):
-            guard id == chosen else { return }
+            // While Bluetooth is not on, a drop says nothing new: the link refuses a connect that raced the power-off
+            // by reporting the bulb unreachable.
+            guard connection.bulb == id else { return }
+            let interrupted = connection == .connected(id)
             switch error {
             case nil:
                 // The drop `retry` asked for arrives after its reconnect began; the link holds that reconnect until
@@ -277,6 +283,9 @@ public final class LightStore {
             case .notPaired: connection = .needsPairing(id)
             case .unreachable, .other: connection = .unreachable(id)
             }
+            // Intents queued behind a write that the drop failed reconnect here. A failed connect must not, or it
+            // would retry forever.
+            if interrupted { flush() }
         }
     }
 
