@@ -54,7 +54,8 @@ public enum HueCodec {
                 try requireCount(4)
                 patch.color = .xy(x: Double(uint16(value, 0)) / xyScale, y: Double(uint16(value, 2)) / xyScale)
             case Tag.transition:
-                try requireCount(2)
+                // Not part of a state. A snapshot that carries one in another shape still decodes.
+                guard value.count == 2 else { continue }
                 patch.transition = .milliseconds(100 * Int(uint16(value, 0)))
             case Tag.effect:
                 try requireCount(1)
