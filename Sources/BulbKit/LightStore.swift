@@ -140,6 +140,7 @@ public final class LightStore {
         self.inUse = inUse
         idleToken += 1
         if inUse {
+            link.setScanning(true)
             reconnectIfDropped()
             return
         }
@@ -152,6 +153,7 @@ public final class LightStore {
             case let .connecting(bulb), let .connected(bulb): self.connection = .idle(bulb)
             default: break
             }
+            self.link.setScanning(false)
             self.link.disconnect()
         }
     }
