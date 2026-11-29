@@ -25,7 +25,7 @@ Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.
 
 Achroma opens a window and a menu bar item. Closing the window keeps the menu bar item. About 30 seconds after both are closed, Achroma lets go of the bulb so the phone's Hue app can reach it. The next change reconnects.
 
-To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,).
+To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,). Started that way, Achroma sits in the menu bar without opening its window and does not connect to the bulb until you open the panel or the window.
 
 `achroma-cli` drives the bulb from a terminal without the UI. See [docs/architecture.md](docs/architecture.md).
 

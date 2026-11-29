@@ -232,6 +232,25 @@ Views read `store.displayed` and `store.connection`, and call store intents. No 
 
 `LoginItem` wraps `SMAppService.mainApp`. The Settings window shows what macOS reports and stores nothing, because the user can also remove the entry under System Settings > General > Login Items. The app first asks when the Settings window opens, and from then on each time the app becomes active, which covers coming back from System Settings. It never asks at launch (measured: no query reaches `backgroundtaskmanagementd` until Settings opens).
 
+### Starting without the window
+
+macOS launches a login item with an `oapp` Apple event whose `keyAEPropData` is `keyAELaunchedAsLogInItem`. The event is current in `applicationDidFinishLaunching` and not earlier: in `applicationWillFinishLaunching` there is no current event yet. When it carries that mark, `AppDelegate` closes the main window and the app stays in the menu bar. `Presence` starts as not in use, so the store goes to `.idle` when Bluetooth comes up and does not connect until the panel or the window opens.
+
+The app has to do this itself because of how it is built. `swift build` stamps the binary with its deployment target as the SDK version (`otool -l` shows `sdk 14.0`), although the macOS 27.2 SDK compiled it. SwiftUI skips the window on a login launch only for a binary stamped with a newer SDK. Measured with one source file built twice: stamped `sdk 27.2` it opened no window on a login launch, stamped `sdk 14.0` it opened one.
+
+By `applicationDidFinishLaunching` SwiftUI has already ordered the window in, but nothing has been drawn. How the window is closed decides whether the user sees it. Each row was measured by polling the window server about every 7 ms:
+
+| Close | Time on screen |
+|---|---|
+| `close()` | about 250 ms, the close animation |
+| `orderOut(nil)`, then `close()` | about 250 ms |
+| `animationBehavior = .none`, then `close()` | never listed |
+| close from `NSWindow.didBecomeKeyNotification` | stays open, SwiftUI shows it again |
+
+`scripts/launch-as-login-item.swift` launches a bundle with the login item's Apple event, so this can be checked without logging out: `swift scripts/launch-as-login-item.swift dist/Achroma.app`.
+
+### The login item
+
 Measured on macOS 27.2 with an ad-hoc signed bundle:
 
 - `register()` works with an ad-hoc signature, and the status becomes `.enabled`.
