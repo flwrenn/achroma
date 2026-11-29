@@ -13,6 +13,7 @@ struct MainWindow: View {
     @State private var frozenMainWidth: CGFloat?
     @State private var sidebarAnimating = false
     @State private var mode: LightMode = .white
+    @State private var temperatureKnobLateral = 0.0
 
     var body: some View {
         let presentation = Presentation(store: store)
@@ -126,18 +127,9 @@ struct MainWindow: View {
                             .frame(width: 208, height: 208)
                             .transition(.modeSwap(reduceMotion: reduceMotion))
                     case .white:
-                        VStack(spacing: 10) {
-                            TemperatureStrip(state: state, height: 36, thumbSize: 28) { store.adjustColor($0) }
-                            HStack {
-                                Text("2000K warm")
-                                Spacer()
-                                Text("6500K cool")
-                            }
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.secondary)
-                        }
-                        .frame(height: 208, alignment: .center)
-                        .transition(.modeSwap(reduceMotion: reduceMotion))
+                        TemperatureDisc(state: state, lateral: $temperatureKnobLateral) { store.adjustColor($0) }
+                            .frame(width: 208, height: 208)
+                            .transition(.modeSwap(reduceMotion: reduceMotion))
                     }
                 }
                 .frame(height: 208)
