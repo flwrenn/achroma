@@ -11,6 +11,7 @@ final class FakeLink: BulbLink {
     private(set) var connects: [BulbID] = []
     private(set) var disconnects = 0
     private var writeWaiters: [CheckedContinuation<Void, any Error>] = []
+    private var ready = false
 
     init() { (events, continuation) = AsyncStream.makeStream() }
 
@@ -20,6 +21,7 @@ final class FakeLink: BulbLink {
     func readState() async throws -> Data { stateToRead }
 
     func write(_ data: Data) async throws {
+        guard ready else { throw LinkError.unreachable }
         writes.append(data)
         try await withCheckedThrowingContinuation { writeWaiters.append($0) }
     }
@@ -31,7 +33,21 @@ final class FakeLink: BulbLink {
         if let error { waiter.resume(throwing: error) } else { waiter.resume() }
     }
 
-    func send(_ event: LinkEvent) { continuation.yield(event) }
+    func send(_ event: LinkEvent) {
+        switch event {
+        case .connected: ready = true
+        case .disconnected: ready = false
+        default: break
+        }
+        continuation.yield(event)
+    }
+
+    /// What `CoreBluetoothLink.end` does when the link dies: fails the write in flight, then reports the drop.
+    func drop(_ bulb: BulbID, _ error: LinkError) {
+        ready = false
+        while writesWaiting > 0 { completeWrite(throwing: error) }
+        send(.disconnected(bulb, error))
+    }
 }
 
 /// Stands in for `Task.sleep` so tests decide when a timer fires.
@@ -167,6 +183,35 @@ struct LightStoreTests {
         await eventually { store.connection == .connected(other) }
         for _ in 0..<50 { await Task.yield() }
         #expect(link.writes == [hex("020130")], "the queued 93 was sent to the newly chosen bulb")
+    }
+
+    @Test func intentQueuedBehindAWriteSurvivesTheLinkDying() async {
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setBrightness(Brightness(raw: 93)!)
+
+        link.drop(bulb, .unreachable)
+        await eventually { store.connection == .connecting(bulb) }
+        #expect(store.displayed?.brightness.raw == 93)
+
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("02015d"))
+    }
+
+    @Test func intentQueuedBehindAWriteSurvivesADropReportedBeforeTheWriteFails() async {
+        store.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setBrightness(Brightness(raw: 93)!)
+
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { store.connection == .unreachable(bulb) }
+        link.completeWrite(throwing: .unreachable)
+        await eventually { store.connection == .connecting(bulb) }
+
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("02015d"))
     }
 
     @Test func targetClearsTwoSecondsAfterItsWriteCompletes() async {
