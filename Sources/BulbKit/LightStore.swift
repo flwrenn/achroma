@@ -36,6 +36,7 @@ public final class LightStore {
     /// The last state the bulb sent.
     public private(set) var reported: LightState?
     public private(set) var discovered: [DiscoveredBulb] = []
+    /// Why the most recent write failed, `nil` once a write succeeds.
     public private(set) var lastWriteError: LinkError?
     /// The chosen bulb's advertised name, remembered so it shows before the bulb is seen again.
     public private(set) var bulbName: String?
@@ -184,10 +185,10 @@ public final class LightStore {
 
     private func writeFinished(_ patch: LightPatch, error: LinkError?) {
         inFlight = nil
+        lastWriteError = error
         let superseded = pending?.fields ?? []
         let settled = patch.fields.subtracting(superseded)
         if let error {
-            lastWriteError = error
             for field in settled { target.clear(field) }
             if error == .notPaired, let bulb = connection.bulb { connection = .needsPairing(bulb) }
         } else {
