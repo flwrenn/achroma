@@ -10,6 +10,7 @@ final class FakeLink: BulbLink {
     private(set) var writes: [Data] = []
     private(set) var connects: [BulbID] = []
     private(set) var disconnects = 0
+    private(set) var scanning = true
     private var writeWaiters: [CheckedContinuation<Void, any Error>] = []
     private var ready = false
     private var powered = false
@@ -23,6 +24,7 @@ final class FakeLink: BulbLink {
         if !powered { send(.disconnected(bulb, .unreachable)) }
     }
     func disconnect() { disconnects += 1 }
+    func setScanning(_ wanted: Bool) { scanning = wanted }
     func readState() async throws -> Data { stateToRead }
 
     func write(_ data: Data) async throws {
@@ -312,6 +314,18 @@ struct LightStoreTests {
         #expect(link.connects == [bulb, bulb])
         link.send(.connected(bulb))
         await eventually { link.writes == [hex("02015a")] }
+    }
+
+    @Test func idleReleaseStopsScanningUntilTheAppReopens() async {
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        #expect(link.scanning)
+        sleeper.fire(.seconds(30))
+        await eventually { link.disconnects == 1 }
+        #expect(!link.scanning, "an idle app kept scanning for bulbs")
+
+        store.setInUse(true)
+        #expect(link.scanning)
     }
 
     @Test func idleReleaseDuringAConnectLetsReopeningReconnect() async {

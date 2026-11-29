@@ -40,6 +40,8 @@ public protocol BulbLink: AnyObject {
     /// Only valid once `.bluetooth(.on)` arrived; earlier it reports the bulb unreachable.
     func connect(_ bulb: BulbID)
     func disconnect()
+    /// Scanning runs while it is wanted and no bulb is connected. It starts out wanted.
+    func setScanning(_ wanted: Bool)
     /// Writes to 0007 with response.
     func write(_ data: Data) async throws
     /// Reads 0007.
