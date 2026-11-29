@@ -38,6 +38,7 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
     /// Peripherals whose cancel CoreBluetooth has not answered yet. Its late `didDisconnectPeripheral` would otherwise
     /// end a newer session on the same peripheral, as when `retry` disconnects and reconnects at once.
     private var cancelling: Set<UUID> = []
+    private var scanWanted = true
     private var pendingWrite: CheckedContinuation<Void, any Error>?
     private var pendingRead: CheckedContinuation<Data, any Error>?
 
@@ -98,6 +99,11 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
         if let session { end(session, error: nil) }
     }
 
+    public func setScanning(_ wanted: Bool) {
+        scanWanted = wanted
+        if wanted { scan() } else { stopScan() }
+    }
+
     public func write(_ data: Data) async throws {
         guard case let .ready(peripheral, characteristic)? = session else { throw LinkError.unreachable }
         guard pendingWrite == nil else { throw LinkError.other("a write is already in flight") }
@@ -143,8 +149,15 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
     }
 
     private func scan() {
-        guard let central, central.state == .poweredOn, !central.isScanning else { return }
+        guard scanWanted, session?.isReady != true, let central, central.state == .poweredOn, !central.isScanning else { return }
         central.scanForPeripherals(withServices: [Self.advertisedService])
+        linkLog.notice("scan started")
+    }
+
+    private func stopScan() {
+        guard let central, central.state == .poweredOn, central.isScanning else { return }
+        central.stopScan()
+        linkLog.notice("scan stopped")
     }
 
     /// The bulb answers an unbonded central with ATT "insufficient authentication" or "insufficient encryption".
@@ -249,7 +262,7 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
         guard case .connecting? = session, session?.peripheral === peripheral else { return }
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         session = .ready(peripheral, characteristic)
-        central?.stopScan()
+        stopScan()
         continuation.yield(.connected(BulbID(peripheral.identifier)))
     }
 
