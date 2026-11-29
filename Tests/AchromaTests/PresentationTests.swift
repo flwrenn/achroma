@@ -58,6 +58,13 @@ struct GroupPresentationTests {
         #expect(all(.needsPairing, .connected, .needsPairing).pairingHint == "Desk lamp and Shelf aren't paired. Choose one to pair it.")
     }
 
+    @Test func theAlertComesFirstAndThePairingLineWaitsForItToClear() {
+        let shown = all(.unreachable, .needsPairing, .connected)
+        #expect(shown.alert == "Can't reach Desk lamp. Close the Hue app on your phone and try again.")
+        #expect(shown.pairingHint == nil, "two lines above the controls push them out of the window")
+        #expect(shown.status == "1 of 3 connected")
+    }
+
     @Test func releasedLightsAreReadyAndQuiet() {
         let shown = all(.idle, .idle, .idle)
         #expect(shown.status == "Ready over Bluetooth")

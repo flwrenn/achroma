@@ -54,7 +54,8 @@ struct Presentation {
     let controlled: LightState?
     /// Shown above the controls when a bulb dropped but its last state is still on screen.
     let alert: String?
-    /// Several lights are selected and some still need pairing, which only happens one light at a time.
+    /// Several lights are selected and some still need pairing, which only happens one light at a time. Waits for
+    /// `alert` to clear: there is room for one line above the controls.
     let pairingHint: String?
     /// The panel shows a status line only when something is off.
     let isQuiet: Bool
@@ -123,8 +124,9 @@ struct Presentation {
                 // With no state to show, say what is in the way: a light may still answer, or none will.
                 let settled = unreachable.count + unpaired.count == members.count
                 stage = controlsOr(!settled ? .connecting : unreachable.isEmpty ? .unpaired : .unreachable)
-                if !unreachable.isEmpty { alert = Self.unreachableText(names(unreachable)) }
-                if !unpaired.isEmpty {
+                if !unreachable.isEmpty {
+                    alert = Self.unreachableText(names(unreachable))
+                } else if !unpaired.isEmpty {
                     pairingHint = unpaired.count == 1
                         ? "\(names(unpaired)) isn't paired. Choose it to pair it."
                         : "\(names(unpaired)) aren't paired. Choose one to pair it."
