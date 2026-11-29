@@ -106,7 +106,7 @@ struct Orbit: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let targets = ([.all] + store.lights.map { .light($0.id) }).compactMap(store.target(for:))
+        let targets = store.targets
         let selected = targets.firstIndex { $0.id == store.selection } ?? 0
         let layout = OrbitLayout(count: targets.count, selected: selected, columnWidth: columnWidth)
         ZStack {

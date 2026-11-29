@@ -120,7 +120,7 @@ struct MenuPanel: View {
     /// without selecting it.
     private var targetRows: some View {
         VStack(spacing: 0) {
-            ForEach(([.all] + store.lights.map { .light($0.id) }).compactMap(store.target(for:))) { target in
+            ForEach(store.targets) { target in
                 let selected = target.id == store.selection
                 HStack(spacing: 10) {
                     Button { store.select(target.id) } label: {

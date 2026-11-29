@@ -7,11 +7,13 @@ struct MainWindow: View {
     @Environment(LightStore.self) private var store
     @Environment(Presence.self) private var presence
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage("sidebarOpen", store: Launch.defaults) private var sidebarOpen = true
+    @AppStorage("sidebarOpen", store: Launch.defaults) private var scenesOpen = true
+    @AppStorage("lightsSidebarOpen", store: Launch.defaults) private var lightsOpen = false
     @State private var window: NSWindow?
     /// Holds the main column still while the window frame animates, so the controls do not slide.
     @State private var frozenMainWidth: CGFloat?
-    @State private var sidebarAnimating = false
+    /// The sidebar whose opening or closing is animating the window frame.
+    @State private var animating: Sidebar?
     @State private var mode: LightMode = .white
     @State private var temperatureKnobLateral = 0.0
 
@@ -39,21 +41,28 @@ struct MainWindow: View {
                         .padding(.top, 8)
                 }
                 GeometryReader { proxy in
-                    let mainWidth = frozenMainWidth ?? max(0, proxy.size.width - (sidebarOpen ? Theme.sidebarWidth : 0))
+                    let mainWidth = frozenMainWidth ?? max(0, proxy.size.width - openWidth)
                     HStack(alignment: .top, spacing: 0) {
+                        if isShown(.lights) {
+                            LightsSidebar()
+                                .frame(width: Sidebar.lights.width)
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .overlay(alignment: .trailing) { Theme.hairline.frame(width: 1) }
+                        }
                         mainColumn(presentation, look, width: mainWidth)
                             .frame(width: mainWidth)
                             .frame(maxHeight: .infinity)
-                        if sidebarOpen || sidebarAnimating {
+                        if isShown(.scenes) {
                             sidebar(presentation)
-                                .frame(width: Theme.sidebarWidth)
+                                .frame(width: Sidebar.scenes.width)
                                 .frame(maxHeight: .infinity, alignment: .top)
                                 .overlay(alignment: .leading) { Theme.hairline.frame(width: 1) }
                         }
                     }
-                    .frame(width: proxy.size.width, alignment: .leading)
+                    // The window grows on the animating sidebar's edge, so the row holds on to the other one.
+                    .frame(width: proxy.size.width, alignment: animating == .lights ? .trailing : .leading)
                 }
-                // Clip sideways only: the sidebar slides past the window edge, while the orb's bloom must be free to
+                // Clip sideways only: a sidebar slides past the window edge, while the orb's bloom must be free to
                 // spill above the columns. A plain `.clipped()` cut it into a hard line in short windows.
                 .mask(Rectangle().padding(.vertical, -400))
                 .padding(.top, 12)
@@ -62,17 +71,24 @@ struct MainWindow: View {
             .glow(look, spread: .window)
             .background(Theme.base.ignoresSafeArea())
         }
-        // The sidebar's width joins the minimum only once it has finished opening, so the animation is never clamped.
-        .frame(minWidth: Theme.mainMinWidth + (sidebarOpen && !sidebarAnimating ? Theme.sidebarWidth : 0), idealWidth: 680, minHeight: 600, idealHeight: 620)
+        // A sidebar's width joins the minimum only once it has finished opening, so the animation is never clamped.
+        .frame(minWidth: Theme.mainMinWidth + width(of: Sidebar.allCases.filter { isOpen($0) && animating != $0 }), idealWidth: 680, minHeight: 600, idealHeight: 620)
         .foregroundStyle(Theme.text)
         .fontDesign(.rounded)
         .preferredColorScheme(.dark)
         .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button { toggle(.lights) } label: {
+                    Image(systemName: "sidebar.left")
+                }
+                .help(lightsOpen ? "Hide lights" : "Show lights")
+                .accessibilityLabel("Lights")
+            }
             ToolbarItem(placement: .primaryAction) {
-                Button(action: toggleSidebar) {
+                Button { toggle(.scenes) } label: {
                     Image(systemName: "sidebar.right")
                 }
-                .help(sidebarOpen ? "Hide scenes and effects" : "Show scenes and effects")
+                .help(scenesOpen ? "Hide scenes and effects" : "Show scenes and effects")
                 .accessibilityLabel("Scenes and effects")
             }
         }
@@ -202,23 +218,38 @@ struct MainWindow: View {
         window.appearance = NSAppearance(named: .darkAqua)
     }
 
-    /// Grows or shrinks the window by the sidebar's width, so the controls keep their width and stay centered.
-    private func toggleSidebar() {
-        guard let window, !sidebarAnimating else { return }
-        let opening = !sidebarOpen
-        let contentWidth = window.contentLayoutRect.width
-        frozenMainWidth = contentWidth - (sidebarOpen ? Theme.sidebarWidth : 0)
-        sidebarAnimating = true
-        sidebarOpen = opening
+    // MARK: Sidebars
 
-        var frame = window.frame
-        frame.size.width += opening ? Theme.sidebarWidth : -Theme.sidebarWidth
-        if let visible = window.screen?.visibleFrame, frame.maxX > visible.maxX {
-            frame.origin.x = max(visible.minX, visible.maxX - frame.width)
+    private func isOpen(_ sidebar: Sidebar) -> Bool {
+        switch sidebar {
+        case .lights: lightsOpen
+        case .scenes: scenesOpen
         }
+    }
+
+    /// A closing sidebar stays in the row until the window has finished shrinking over it.
+    private func isShown(_ sidebar: Sidebar) -> Bool { isOpen(sidebar) || animating == sidebar }
+
+    private func width(of sidebars: [Sidebar]) -> CGFloat { sidebars.reduce(0) { $0 + $1.width } }
+
+    private var openWidth: CGFloat { width(of: Sidebar.allCases.filter(isOpen)) }
+
+    /// Grows or shrinks the window by the sidebar's width on that sidebar's edge, so the controls keep their width
+    /// and their place.
+    private func toggle(_ sidebar: Sidebar) {
+        guard let window, animating == nil else { return }
+        let opening = !isOpen(sidebar)
+        frozenMainWidth = window.contentLayoutRect.width - openWidth
+        animating = sidebar
+        switch sidebar {
+        case .lights: lightsOpen = opening
+        case .scenes: scenesOpen = opening
+        }
+
+        let frame = sidebar.frame(from: window.frame, opening: opening, within: window.screen?.visibleFrame)
         let finish: @MainActor () -> Void = {
             frozenMainWidth = nil
-            sidebarAnimating = false
+            animating = nil
         }
         guard !reduceMotion else {
             window.setFrame(frame, display: true)

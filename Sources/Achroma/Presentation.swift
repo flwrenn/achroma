@@ -127,6 +127,18 @@ struct Presentation {
         }
     }
 
+    /// What a light's row says beside its name: its brightness, or what keeps it from being controlled. Nothing
+    /// while Bluetooth itself is not on, since the header says so.
+    static func rowStatus(_ connection: Connection, _ state: LightState?) -> String {
+        switch connection {
+        case .waitingForBluetooth: ""
+        case .connecting: "Connecting"
+        case .needsPairing: "Not paired"
+        case .unreachable: "Can't reach"
+        case .connected, .idle: state.map { $0.isOn ? Describe.percent($0.brightness) : "Off" } ?? "Connecting"
+        }
+    }
+
     static func unreachableText(_ name: String) -> String {
         "Can't reach \(name). Close the Hue app on your phone and try again."
     }

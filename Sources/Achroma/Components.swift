@@ -596,12 +596,13 @@ extension AnyTransition {
 // MARK: Rows
 
 struct HoverRow: ButtonStyle {
+    var selected = false
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())
-            .background(RoundedRectangle(cornerRadius: 8).fill(hovering || configuration.isPressed ? Theme.hover : .clear))
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Theme.segment : hovering || configuration.isPressed ? Theme.hover : .clear))
             .onHover { hovering = $0 }
     }
 }

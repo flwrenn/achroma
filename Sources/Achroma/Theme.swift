@@ -18,6 +18,7 @@ enum Theme {
     static let offOrbDark = Color(hex: 0x231E19)
 
     static let sidebarWidth: CGFloat = 260
+    static let lightsSidebarWidth: CGFloat = 190
     static let mainMinWidth: CGFloat = 400
     static let ease = Animation.timingCurve(0.3, 0.7, 0.2, 1, duration: 0.38)
 }
@@ -159,7 +160,7 @@ enum Describe {
     @MainActor
     static func target(_ target: LightTarget, _ state: LightState) -> String {
         guard case .all = target.id else { return light(state) }
-        return "\(target.lights.count { $0.displayed?.isOn == true }) of \(target.lights.count) on"
+        return "\(target.onCount) of \(target.lights.count) on"
     }
 
     static func color(_ color: LightColor) -> String {

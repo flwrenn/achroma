@@ -13,12 +13,14 @@ enum Snapshots {
         let surface: Surface
         let lights: Int
         var allLights = false
+        var lightsSidebar = false
     }
 
     static let scenarios = [
         Scenario(name: "window-1-light", surface: .window, lights: 1),
         Scenario(name: "window-3-lights-one", surface: .window, lights: 3),
         Scenario(name: "window-3-lights-all", surface: .window, lights: 3, allLights: true),
+        Scenario(name: "window-3-lights-sidebars", surface: .window, lights: 3, lightsSidebar: true),
         Scenario(name: "window-6-lights-all", surface: .window, lights: 6, allLights: true),
         Scenario(name: "panel-1-light", surface: .panel, lights: 1),
         Scenario(name: "panel-3-lights-all", surface: .panel, lights: 3, allLights: true),
@@ -66,8 +68,11 @@ enum Snapshots {
         let presence = Presence(setInUse: { _ in })
         switch scenario.surface {
         case .window:
+            Launch.defaults.set(true, forKey: "sidebarOpen")
+            Launch.defaults.set(scenario.lightsSidebar, forKey: "lightsSidebarOpen")
             let content = MainWindow(scenes: scenes).environment(store).environment(presence)
-            return try picture(of: content, size: CGSize(width: 680, height: 620), style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])
+            let width = 680 + (scenario.lightsSidebar ? Sidebar.lights.width : 0)
+            return try picture(of: content, size: CGSize(width: width, height: 620), style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])
         case .panel:
             let content = MenuPanel(scenes: scenes).environment(store).environment(presence)
             return try picture(of: content, size: nil, style: [.borderless])

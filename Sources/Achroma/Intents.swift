@@ -5,6 +5,8 @@ import BulbKit
 extension LightTarget {
     var name: String { Presentation.name(id, light: lights.first?.name) }
 
+    var onCount: Int { lights.count { $0.displayed?.isOn == true } }
+
     func adjustBrightness(_ value: Brightness) {
         turnOnIfOff()
         setBrightness(value)
@@ -27,4 +29,10 @@ extension LightTarget {
     private func turnOnIfOff() {
         if displayed?.isOn == false { setPower(true) }
     }
+}
+
+@MainActor
+extension LightStore {
+    /// Everything that can be selected: all lights first once there are two, then each light.
+    var targets: [LightTarget] { ([.all] + lights.map { .light($0.id) }).compactMap(target(for:)) }
 }
