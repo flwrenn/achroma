@@ -202,6 +202,40 @@ struct LightStoreTests {
         await eventually { store.isSettled }
     }
 
+    /// Switches the fake bulb's power and waits for the acknowledgement to be handled. Once per test: the sleeper
+    /// keeps a write's timers, so a second call would not wait for its own.
+    func switchPower(_ on: Bool) async {
+        store.setPower(on)
+        await eventually { link.writesWaiting == 1 }
+        link.completeWrite()
+        await eventually { sleeper.isWaiting(for: .seconds(2)) }
+    }
+
+    @Test func powerFadeDoesNotMoveDisplayedBrightness() async {
+        // Captured from the LCA012 resting at brightness 102: switched on, it reported 63 and then 102.
+        link.send(.state(hex("0101000201660302c701")))
+        await eventually { store.reported?.isOn == false }
+        await switchPower(true)
+        link.send(.state(hex("01010102013f0302c701")))
+        await eventually { store.reported?.brightness.raw == 63 }
+        #expect(store.displayed?.brightness.raw == 102, "the fade to on showed as a brightness change")
+        link.send(.state(hex("0101010201660302c701")))
+        await eventually { store.reported?.brightness.raw == 102 }
+        #expect(store.isSettled)
+    }
+
+    @Test func brightnessHeldThroughAPowerFadeIsReleasedAfterTwoSeconds() async {
+        await switchPower(false)
+        // The bulb settles on another brightness than the one it had, as when the phone changes it mid-fade.
+        link.send(.state(hex("01010002015003022001")))
+        await eventually { store.reported?.brightness.raw == 80 }
+        #expect(store.displayed?.brightness.raw == 125)
+
+        sleeper.fire(.seconds(2))
+        await eventually { store.displayed?.brightness.raw == 80 }
+        #expect(store.isSettled)
+    }
+
     @Test func switchingBulbsDropsTheOldBulbsQueuedIntents() async {
         store.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
