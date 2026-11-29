@@ -4,9 +4,28 @@ A native macOS app for controlling Philips Hue Bluetooth bulbs directly from a M
 
 Achroma talks to the bulb over Bluetooth Low Energy with CoreBluetooth. It covers power, brightness, white color temperature, full color, and the bulb's built-in effects, from a main window and a menu bar panel.
 
+![Achroma's window: a glowing orb in the light's color, the white temperature disc, the brightness slider, and the scenes and effects sidebar](docs/screenshot.png)
+
 ## Status
 
 Early development. Tested against one LCA012 (Hue White and Color Ambiance) bulb on firmware 1.164.2.
+
+## Build and run
+
+Requires macOS 14 or later and the Swift 6 toolchain (Xcode 16 or the matching command line tools).
+
+```sh
+scripts/install.sh   # builds the app and installs it to ~/Applications (Spotlight, Raycast, Launchpad)
+scripts/run.sh       # builds dist/Achroma.app and opens it
+scripts/bundle.sh    # builds dist/Achroma.app only, icon included
+swift test           # codec, store, color math, and temperature disc tests
+```
+
+Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. Each rebuild changes that signature, so macOS re-checks Bluetooth access on the next launch, and the window shows "Waiting for Bluetooth access" until it does. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.
+
+Achroma opens a window and a menu bar item. Closing the window keeps the menu bar item. About 30 seconds after both are closed, Achroma lets go of the bulb so the phone's Hue app can reach it. The next change reconnects.
+
+`achroma-cli` drives the bulb from a terminal without the UI. See [docs/architecture.md](docs/architecture.md).
 
 ## Pairing a bulb
 
@@ -33,3 +52,9 @@ The bulb exposes its controls under GATT service `932c32bd-0000-47a2-835a-a8d455
 All reads and writes require an encrypted, bonded connection. macOS rejects discovery of one unrelated characteristic, so discovery must be limited to the service above.
 
 Protocol details come from [HueBLE](https://github.com/flip-dots/HueBLE) (MIT) and were confirmed against a real bulb.
+
+## License
+
+[MIT](LICENSE).
+
+Achroma is an independent project, not affiliated with or endorsed by Philips or Signify. Philips Hue and Hue are trademarks of Signify.
