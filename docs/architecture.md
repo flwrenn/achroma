@@ -16,7 +16,7 @@ Sources/BulbKit/              library: protocol, Bluetooth link, state store
   LightStore.swift            @Observable state owner, the only thing views talk to
   Scenes.swift                LightScene and its UserDefaults storage
   ColorMath.swift             wheel hue/saturation <-> CIE xy clamped to gamut C, xy and kelvin -> display RGB
-Sources/Achroma/              executable: SwiftUI app, window and menu bar panel
+Sources/Achroma/              executable: SwiftUI app, window, menu bar panel, and Settings
 Sources/achroma-cli/          executable: drives a real bulb through LightStore, for testing without the UI
 Tests/BulbKitTests/           codec tests on captured bytes, store tests on a fake link
 Tests/AchromaTests/           where the temperature disc's knob may sit and what temperature each spot means
@@ -233,8 +233,44 @@ Stored as JSON in `UserDefaults`. First launch seeds Reading, Wind down, Focus, 
         Window("Achroma", id: "main") { MainWindow() }
         MenuBarExtra { Panel() } label: { BulbIcon() }
             .menuBarExtraStyle(.window)
+        Settings { SettingsView() }               // Cmd+,: the "Open at login" toggle
     }
 }
 ```
 
 Views read `store.displayed` and `store.connection`, and call store intents. No view imports CoreBluetooth.
+
+## Open at login
+
+`LoginItem` wraps `SMAppService.mainApp`. The Settings window shows what macOS reports and stores nothing, because the user can also remove the entry under System Settings > General > Login Items. The app first asks when the Settings window opens, and from then on each time the app becomes active, which covers coming back from System Settings. It never asks at launch (measured: no query reaches `backgroundtaskmanagementd` until Settings opens).
+
+### Starting without the window
+
+macOS launches a login item with an `oapp` Apple event whose `keyAEPropData` is `keyAELaunchedAsLogInItem`. The event is current in `applicationDidFinishLaunching` and not earlier: in `applicationWillFinishLaunching` there is no current event yet. When it carries that mark, `AppDelegate` closes the main window and the app stays in the menu bar. `Presence` starts as not in use, so the store goes to `.idle` when Bluetooth comes up and does not connect until the panel or the window opens.
+
+The app has to do this itself because of how it is built. `swift build` stamps the binary with its deployment target as the SDK version (`otool -l` shows `sdk 14.0`), although the macOS 27.2 SDK compiled it. SwiftUI skips the window on a login launch only for a binary stamped with a newer SDK. Measured with one source file built twice: stamped `sdk 27.2` it opened no window on a login launch, stamped `sdk 14.0` it opened one.
+
+By `applicationDidFinishLaunching` SwiftUI has already ordered the window in, but nothing has been drawn. How the window is closed decides whether the user sees it. Each row was measured by polling the window server about every 7 ms:
+
+| Close | Time on screen |
+|---|---|
+| `close()` | about 250 ms, the close animation |
+| `orderOut(nil)`, then `close()` | about 250 ms |
+| `animationBehavior = .none`, then `close()` | never listed |
+| close from `NSWindow.didBecomeKeyNotification` | stays open, SwiftUI shows it again |
+
+The same SDK stamp has a second effect. Opening the app again while it runs with its window closed (a Dock click, or a launcher such as Raycast) sends a reopen event, and SwiftUI does not bring a closed `Window` back for it. After a login start that would make the launcher do nothing, so `applicationShouldHandleReopen` shows the main window when it is closed. It does not go by AppKit's `hasVisibleWindows`, because an open Settings window counts as one. The panel's "Open Achroma" uses `openWindow` and works either way.
+
+`scripts/launch-as-login-item.swift` launches a bundle with the login item's Apple event, so this can be checked without logging out: `swift scripts/launch-as-login-item.swift dist/Achroma.app`. Everything above was measured with that script. A real logout and login has not been run yet, so it is not yet measured that macOS sends this event for an `SMAppService.mainApp` item. If it did not, a login start would open the window as a normal launch does.
+
+### The login item
+
+Measured on macOS 27.2 with an ad-hoc signed bundle:
+
+- `register()` works with an ad-hoc signature, and the status becomes `.enabled`.
+- An app that has never registered reports `.notFound`, not `.notRegistered`. Both mean off.
+- macOS keeps one entry per bundle identifier, not per path. A second copy of the app at another path reads `.enabled` and can unregister the entry.
+- Each status read or registration repoints the entry at the copy that asked. `backgroundtaskmanagementd` logs it as `_bundleURLForAuditToken: updating item … URL to: …`. This is why the app never asks before Settings is opened: a development build in `dist/` that never opens Settings leaves the installed copy's entry alone, and opening Settings in the installed copy points the entry back at it.
+- Replacing the bundle at the same path, as `scripts/install.sh` does, keeps the status `.enabled` although the new build has a different signature.
+
+To read the system's side: `log show --predicate 'subsystem == "com.apple.backgroundtaskmanagement"' --last 5m`. The app logs each change under subsystem `app.achroma`, category `login`. `sfltool dumpbtm` prints the stored entry, but it asks for an administrator password.
