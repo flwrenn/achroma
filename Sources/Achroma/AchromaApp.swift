@@ -68,6 +68,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loginLog.notice("started as a login item; the window stays closed")
     }
 
+    /// Opening Achroma again from a launcher or the Dock while it runs with its window closed, which is how it
+    /// sits after a login start. Built against the macOS 14 SDK, SwiftUI does not bring a closed `Window` back
+    /// for this event (measured), so the window is shown here. `hasVisibleWindows` is not the test, because an
+    /// open Settings window counts. A minimized window is left to AppKit, which restores it.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        if let window = mainWindow, !window.isVisible, !window.isMiniaturized {
+            window.makeKeyAndOrderFront(nil)
+        }
+        return true
+    }
+
     /// SwiftUI gives the `Window` scene's NSWindow the scene's id and keeps it after it closes.
     private var mainWindow: NSWindow? {
         NSApp.windows.first { $0.identifier?.rawValue == "main" }
