@@ -335,6 +335,47 @@ struct LightStoreTests {
         await eventually { link.writes == [hex("02015a")] }
     }
 
+    /// Releases the bulb as the idle timer does, then lets something else switch it off.
+    func releaseAndSwitchOffElsewhere() async {
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { link.disconnects == 1 }
+        link.send(.disconnected(bulb, nil))
+        await eventually { store.connection == .idle(bulb) }
+        link.stateToRead = hex("01010002017d03022001")
+    }
+
+    @Test func aPowerToggleAfterAnIdleReleaseActsOnWhatTheBulbReportsNow() async {
+        await releaseAndSwitchOffElsewhere()
+        #expect(store.displayed?.isOn == true, "the last state seen is still shown")
+
+        store.whenCurrent { [store] in store.setPower(!(store.displayed?.isOn ?? false)) }
+        #expect(store.connection == .connecting(bulb))
+        link.send(.connected(bulb))
+        await eventually { !link.writes.isEmpty }
+        #expect(link.writes == [hex("010101")], "the toggle was decided on the state from before the release")
+    }
+
+    @Test func anIntentThatDependsOnTheLightRunsAtOnceWhileConnected() {
+        var ran = false
+        store.whenCurrent { ran = true }
+        #expect(ran)
+    }
+
+    @Test func switchingBulbsDropsAnIntentWaitingForTheOldBulbsReport() async {
+        await releaseAndSwitchOffElsewhere()
+        var ran = false
+        store.whenCurrent { ran = true }
+
+        let other = BulbID(UUID())
+        store.choose(other)
+        link.send(.connected(other))
+        await eventually { store.reported != nil }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(!ran)
+    }
+
     @Test func idleReleaseStopsScanningUntilTheAppReopens() async {
         store.setInUse(false)
         await eventually { sleeper.isWaiting(for: .seconds(30)) }
