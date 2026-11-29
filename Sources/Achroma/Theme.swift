@@ -171,7 +171,7 @@ extension LightScene {
         case let .color(.xy(x, y)):
             guard state.effect == nil, case let .xy(sx, sy) = state.color else { return false }
             return abs(sx - x) < 0.005 && abs(sy - y) < 0.005
-        case let .effect(running): return state.effect?.effect == running.effect
+        case let .effect(running): return state.effect == running
         case nil: return true
         }
     }
