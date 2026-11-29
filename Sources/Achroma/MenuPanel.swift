@@ -66,13 +66,18 @@ struct MenuPanel: View {
 
     private func controls(_ state: LightState, _ look: LightLook, name: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 11) {
-                Orb(look: look, size: 32, name: name) { store.target?.togglePower() }
-                Text(name)
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                PowerSwitch(isOn: state.isOn, look: look) { store.target?.togglePower() }
+            if store.lights.count > 1 {
+                targetRows
+                Theme.hairline.frame(height: 1).padding(.top, 8)
+            } else {
+                HStack(spacing: 11) {
+                    Orb(look: look, size: 32, name: name) { store.target?.togglePower() }
+                    Text(name)
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    PowerSwitch(isOn: state.isOn, look: look) { store.target?.togglePower() }
+                }
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
@@ -109,6 +114,41 @@ struct MenuPanel: View {
             }
             .opacity(state.isOn ? 1 : 0.5)
         }
+    }
+
+    /// One row per target, all lights first. The orb and the name select it; the switch turns it on or off
+    /// without selecting it.
+    private var targetRows: some View {
+        VStack(spacing: 0) {
+            ForEach(([.all] + store.lights.map { .light($0.id) }).compactMap(store.target(for:))) { target in
+                let selected = target.id == store.selection
+                HStack(spacing: 10) {
+                    Button { store.select(target.id) } label: {
+                        HStack(spacing: 10) {
+                            TargetFace(target: target, size: 22).reportsOrbCenter(selected)
+                            Text(target.name)
+                                .font(.system(size: 14, weight: selected ? .semibold : .regular))
+                                .foregroundStyle(selected ? Theme.text : Theme.secondary)
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Show \(target.name)")
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    LightTimeline(target: target) { look in
+                        PowerSwitch(isOn: look.isOn, look: look, label: target.name) { target.togglePower() }
+                    }
+                }
+                .padding(.vertical, 5)
+                .padding(.horizontal, 6)
+                .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Theme.segment : .clear))
+            }
+        }
+        .padding(.horizontal, -6)
+        .padding(.top, -4)
     }
 
     private func disclosure<Content: View>(_ title: String, isOpen: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {

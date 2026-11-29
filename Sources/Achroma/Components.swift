@@ -771,6 +771,7 @@ struct SectionTitle: View {
 struct PowerSwitch: View {
     let isOn: Bool
     let look: LightLook
+    var label = "Power"
     let action: () -> Void
 
     var body: some View {
@@ -784,7 +785,7 @@ struct PowerSwitch: View {
                 .animation(.easeOut(duration: 0.25), value: isOn)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Power")
+        .accessibilityLabel(label)
         .accessibilityValue(isOn ? "On" : "Off")
     }
 }
