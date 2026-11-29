@@ -558,14 +558,14 @@ struct ModePicker: View {
 }
 
 enum Motion {
-    /// The spring shared by the mode picker's pill and the wheel/strip swap, so they move as one gesture.
+    /// The spring shared by the mode picker's pill and the swap of the controls under it, so they move as one gesture.
     static func modeSwitch(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.42, bounce: 0.14)
     }
 }
 
 extension AnyTransition {
-    /// A plain cross-fade between the wheel and the strip; the mode picker's sliding pill carries the motion.
+    /// A plain cross-fade between the Color and White controls; the mode picker's sliding pill carries the motion.
     static func modeSwap(reduceMotion: Bool) -> AnyTransition {
         AnyTransition.opacity.animation(reduceMotion ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.22))
     }

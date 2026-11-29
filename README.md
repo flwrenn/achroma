@@ -4,7 +4,7 @@ A native macOS app for controlling Philips Hue Bluetooth bulbs directly from a M
 
 Achroma talks to the bulb over Bluetooth Low Energy with CoreBluetooth. It covers power, brightness, white color temperature, full color, and the bulb's built-in effects, from a main window and a menu bar panel.
 
-![Achroma's window: a glowing orb in the light's color, the white temperature strip, the brightness slider, and the scenes and effects sidebar](docs/screenshot.png)
+![Achroma's window: a glowing orb in the light's color, the white temperature disc, the brightness slider, and the scenes and effects sidebar](docs/screenshot.png)
 
 ## Status
 
