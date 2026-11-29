@@ -31,7 +31,7 @@ struct AchromaApp: App {
                 .environment(store)
                 .environment(presence)
         } label: {
-            Image(systemName: store.displayed?.isOn == true ? "lightbulb.fill" : "lightbulb")
+            Image(systemName: store.lights.contains { $0.displayed?.isOn == true } ? "lightbulb.fill" : "lightbulb")
         }
         .menuBarExtraStyle(.window)
 

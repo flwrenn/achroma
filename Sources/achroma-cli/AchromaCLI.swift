@@ -100,14 +100,20 @@ func poll<T>(for timeout: Duration, _ probe: () throws -> T?) async throws -> T?
     return try probe()
 }
 
-/// Throws for connection states the CLI cannot recover from.
-func check(_ connection: Connection) throws {
-    switch connection {
-    case .bluetoothOff: throw CLIError("Bluetooth is off")
+/// Throws for Bluetooth and connection states the CLI cannot recover from.
+@MainActor
+func check(_ store: LightStore) throws {
+    switch store.bluetooth {
+    case .off: throw CLIError("Bluetooth is off")
     case .unauthorized: throw CLIError("this process is not allowed to use Bluetooth (System Settings > Privacy & Security > Bluetooth)")
-    case let .needsPairing(bulb): throw CLIError("bulb \(bulb) is not paired with this Mac. Make it discoverable in the Hue app, then accept the macOS pairing prompt (see README).")
-    case let .unreachable(bulb): throw CLIError("bulb \(bulb) is unreachable")
-    case .bluetoothStarting, .searching, .connecting, .connected, .idle: break
+    case .on, .pending: break
+    }
+    for light in store.lights {
+        switch light.connection {
+        case .needsPairing: throw CLIError("bulb \(light.id) is not paired with this Mac. Make it discoverable in the Hue app, then accept the macOS pairing prompt (see README).")
+        case .unreachable: throw CLIError("bulb \(light.id) is unreachable")
+        case .waitingForBluetooth, .connecting, .connected, .idle: break
+        }
     }
 }
 
@@ -116,7 +122,7 @@ func run(_ invocation: Invocation) async throws {
     let store = LightStore(link: CoreBluetoothLink(), defaults: nil, idleDisconnectDelay: .zero)
 
     if case .scan = invocation.command {
-        _ = try await poll(for: .seconds(5)) { () -> Bool? in try check(store.connection); return nil }
+        _ = try await poll(for: .seconds(5)) { () -> Bool? in try check(store); return nil }
         for bulb in store.discovered { print("\(bulb.id)  \(bulb.name)  rssi \(bulb.rssi)") }
         if store.discovered.isEmpty { throw CLIError("no bulb advertising FE0F found") }
         return
@@ -126,39 +132,39 @@ func run(_ invocation: Invocation) async throws {
     if let chosen = invocation.bulb {
         bulb = chosen
     } else {
-        guard let first = try await poll(for: .seconds(10), { try check(store.connection); return store.discovered.first }) else {
+        guard let first = try await poll(for: .seconds(10), { try check(store); return store.discovered.first }) else {
             throw CLIError("no bulb advertising FE0F found within 10 s")
         }
         print("using \(first.name) \(first.id)")
         bulb = first.id
     }
-    store.choose(bulb)
+    let light = store.add(bulb)
     let ready = try await poll(for: .seconds(25)) { () -> LightState? in
-        try check(store.connection)
-        guard store.connection == .connected(bulb) else { return nil }
-        return store.reported
+        try check(store)
+        guard light.connection == .connected else { return nil }
+        return light.reported
     }
-    guard let before = ready else { throw CLIError("timed out connecting to \(bulb) (\(store.connection))") }
+    guard let before = ready else { throw CLIError("timed out connecting to \(bulb) (\(light.connection))") }
 
     switch invocation.command {
     case .scan, .status: print(describe(before))
-    case let .power(on): store.setPower(on)
-    case let .brightness(value): store.setBrightness(value)
-    case let .white(mireds): store.setColor(.white(mireds))
-    case let .color(x, y): store.setColor(.xy(x: x, y: y))
-    case let .startEffect(effect, speed): store.startEffect(effect, speed: speed)
-    case .stopEffect: store.stopEffect()
+    case let .power(on): light.setPower(on)
+    case let .brightness(value): light.setBrightness(value)
+    case let .white(mireds): light.setColor(.white(mireds))
+    case let .color(x, y): light.setColor(.xy(x: x, y: y))
+    case let .startEffect(effect, speed): light.startEffect(effect, speed: speed)
+    case .stopEffect: light.stopEffect()
     }
     if case .status = invocation.command {} else {
         print("before: \(describe(before))")
-        guard try await poll(for: .seconds(5), { store.isSettled ? true : nil }) != nil else { throw CLIError("the bulb did not settle within 5 s") }
-        try check(store.connection)
-        if let error = store.lastWriteError { throw CLIError("write failed: \(error)") }
-        print("after:  \(describe(store.reported ?? before))")
+        guard try await poll(for: .seconds(5), { light.isSettled ? true : nil }) != nil else { throw CLIError("the bulb did not settle within 5 s") }
+        try check(store)
+        if let error = light.lastWriteError { throw CLIError("write failed: \(error)") }
+        print("after:  \(describe(light.reported ?? before))")
     }
 
     store.setInUse(false)
-    _ = try await poll(for: .seconds(3)) { store.connection == .idle(bulb) ? true : nil }
+    _ = try await poll(for: .seconds(3)) { light.connection == .idle ? true : nil }
 }
 
 @main

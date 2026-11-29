@@ -105,15 +105,18 @@ struct LightStoreTests {
     let link = FakeLink()
     let sleeper = ManualSleeper()
     let store: LightStore
+    let light: Light
 
     init() async {
         let sleeper = sleeper
-        store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
         link.send(.bluetooth(.on))
-        await eventually { store.connection == .searching }
-        store.choose(bulb)
+        await eventually { store.bluetooth == .on }
+        let light = store.add(bulb)
         link.send(.connected(bulb))
-        await eventually { store.reported != nil }
+        await eventually { light.reported != nil }
+        self.store = store
+        self.light = light
     }
 
     /// Brightness 125, white 288 mireds, as the fake link reads on connect.
@@ -123,16 +126,16 @@ struct LightStoreTests {
 
     @Test func connectsAndReadsState() {
         #expect(link.connects == [bulb])
-        #expect(store.connection == .connected(bulb))
-        #expect(store.displayed == LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!)))
+        #expect(light.connection == .connected)
+        #expect(light.displayed == LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!)))
     }
 
     @Test func intentsDuringAWriteCoalesceIntoOneFollowUp() async {
-        store.setBrightness(Brightness(raw: 10)!)
+        light.setBrightness(Brightness(raw: 10)!)
         await eventually { link.writesWaiting == 1 }
-        for raw: UInt8 in [20, 30, 35] { store.setBrightness(Brightness(raw: raw)!) }
-        store.setColor(.white(Mireds(250)!))
-        store.setBrightness(Brightness(raw: 40)!)
+        for raw: UInt8 in [20, 30, 35] { light.setBrightness(Brightness(raw: raw)!) }
+        light.setColor(.white(Mireds(250)!))
+        light.setBrightness(Brightness(raw: 40)!)
         #expect(link.writes == [hex("02010a")])
 
         link.completeWrite()
@@ -141,81 +144,81 @@ struct LightStoreTests {
         #expect(link.writes.last == hex("0201280302fa00"))
 
         link.completeWrite()
-        await eventually { store.isSettled || sleeper.isWaiting(for: .seconds(2)) }
+        await eventually { light.isSettled || sleeper.isWaiting(for: .seconds(2)) }
         for _ in 0..<50 { await Task.yield() }
         #expect(link.writes.count == 2)
     }
 
     @Test func intermediateFadeNotificationDoesNotMoveDisplayed() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
         link.completeWrite()
         notify(brightness: 0x4a)
-        await eventually { store.reported?.brightness.raw == 0x4a }
-        #expect(store.displayed?.brightness.raw == 48)
+        await eventually { light.reported?.brightness.raw == 0x4a }
+        #expect(light.displayed?.brightness.raw == 48)
 
         notify(brightness: 0x30)
-        await eventually { store.reported?.brightness.raw == 0x30 }
-        #expect(store.isSettled)
+        await eventually { light.reported?.brightness.raw == 0x30 }
+        #expect(light.isSettled)
 
         // The target is gone, so a change made elsewhere shows up immediately.
         notify(brightness: 0x69)
-        await eventually { store.reported?.brightness.raw == 0x69 }
-        #expect(store.displayed?.brightness.raw == 0x69)
+        await eventually { light.reported?.brightness.raw == 0x69 }
+        #expect(light.displayed?.brightness.raw == 0x69)
     }
 
     @Test func fadePassingAQueuedValueDoesNotConfirmIt() async {
         // Brightness 48 is on its way; the drag has already moved on to 93, which waits for that write.
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
-        store.setBrightness(Brightness(raw: 93)!)
+        light.setBrightness(Brightness(raw: 93)!)
 
         // The fade toward 48 passes 93 and then 62. Neither may move the slider off 93: 93 has not been sent.
         notify(brightness: 93)
-        await eventually { store.reported?.brightness.raw == 93 }
+        await eventually { light.reported?.brightness.raw == 93 }
         notify(brightness: 62)
-        await eventually { store.reported?.brightness.raw == 62 }
-        #expect(store.displayed?.brightness.raw == 93)
+        await eventually { light.reported?.brightness.raw == 62 }
+        #expect(light.displayed?.brightness.raw == 93)
     }
 
     @Test func fadePassingAnUnacknowledgedValueDoesNotConfirmIt() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
-        store.setBrightness(Brightness(raw: 93)!)
+        light.setBrightness(Brightness(raw: 93)!)
         link.completeWrite()
         // 93 is now on its way, but the bulb has not acknowledged it and is still fading toward 48.
         await eventually { link.writesWaiting == 1 && link.writes.count == 2 }
 
         notify(brightness: 93)
-        await eventually { store.reported?.brightness.raw == 93 }
+        await eventually { light.reported?.brightness.raw == 93 }
         notify(brightness: 62)
-        await eventually { store.reported?.brightness.raw == 62 }
-        #expect(store.displayed?.brightness.raw == 93)
+        await eventually { light.reported?.brightness.raw == 62 }
+        #expect(light.displayed?.brightness.raw == 93)
     }
 
     @Test func returningToTheReportedValueWaitsForTheBulbToConfirmIt() async {
         // Measured on the bulb: both acknowledgements arrive before any notification, so when the return to 125 is
         // acknowledged the last report still says 125. The bulb then reports a dip and comes back.
-        store.setBrightness(Brightness(raw: 65)!)
+        light.setBrightness(Brightness(raw: 65)!)
         await eventually { link.writesWaiting == 1 }
-        store.setBrightness(Brightness(raw: 125)!)
+        light.setBrightness(Brightness(raw: 125)!)
         link.completeWrite()
         await eventually { link.writesWaiting == 1 && link.writes.count == 2 }
         link.completeWrite()
         for _ in 0..<50 { await Task.yield() }
-        #expect(!store.isSettled, "a report older than the write confirmed it")
+        #expect(!light.isSettled, "a report older than the write confirmed it")
 
         notify(brightness: 116)
-        await eventually { store.reported?.brightness.raw == 116 }
-        #expect(store.displayed?.brightness.raw == 125)
+        await eventually { light.reported?.brightness.raw == 116 }
+        #expect(light.displayed?.brightness.raw == 125)
         notify(brightness: 125)
-        await eventually { store.isSettled }
+        await eventually { light.isSettled }
     }
 
     /// Switches the fake bulb's power and waits for the acknowledgement to be handled. Once per test: the sleeper
     /// keeps a write's timers, so a second call would not wait for its own.
     func switchPower(_ on: Bool) async {
-        store.setPower(on)
+        light.setPower(on)
         await eventually { link.writesWaiting == 1 }
         link.completeWrite()
         await eventually { sleeper.isWaiting(for: .seconds(2)) }
@@ -224,75 +227,61 @@ struct LightStoreTests {
     @Test func powerFadeDoesNotMoveDisplayedBrightness() async {
         // Captured from the LCA012 resting at brightness 102: switched on, it reported 63 and then 102.
         link.send(.state(bulb, hex("0101000201660302c701")))
-        await eventually { store.reported?.isOn == false }
+        await eventually { light.reported?.isOn == false }
         await switchPower(true)
         link.send(.state(bulb, hex("01010102013f0302c701")))
-        await eventually { store.reported?.brightness.raw == 63 }
-        #expect(store.displayed?.brightness.raw == 102, "the fade to on showed as a brightness change")
+        await eventually { light.reported?.brightness.raw == 63 }
+        #expect(light.displayed?.brightness.raw == 102, "the fade to on showed as a brightness change")
         link.send(.state(bulb, hex("0101010201660302c701")))
-        await eventually { store.reported?.brightness.raw == 102 }
-        #expect(store.isSettled)
+        await eventually { light.reported?.brightness.raw == 102 }
+        #expect(light.isSettled)
     }
 
     @Test func brightnessHeldThroughAPowerFadeIsReleasedAfterTwoSeconds() async {
         await switchPower(false)
         // The bulb settles on another brightness than the one it had, as when the phone changes it mid-fade.
         link.send(.state(bulb, hex("01010002015003022001")))
-        await eventually { store.reported?.brightness.raw == 80 }
-        #expect(store.displayed?.brightness.raw == 125)
+        await eventually { light.reported?.brightness.raw == 80 }
+        #expect(light.displayed?.brightness.raw == 125)
 
         sleeper.fire(.seconds(2))
-        await eventually { store.displayed?.brightness.raw == 80 }
-        #expect(store.isSettled)
+        await eventually { light.displayed?.brightness.raw == 80 }
+        #expect(light.isSettled)
     }
 
     @Test func aFailedPowerWriteKeepsAnAcknowledgedBrightness() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
         link.completeWrite()
         await eventually { sleeper.isWaiting(for: .seconds(2)) }
-        store.setPower(false)
+        light.setPower(false)
         await eventually { link.writesWaiting == 1 }
         link.completeWrite(throwing: .other("refused"))
-        await eventually { store.lastWriteError != nil }
+        await eventually { light.lastWriteError != nil }
 
         notify(brightness: 0x4a)
-        await eventually { store.reported?.brightness.raw == 0x4a }
-        #expect(store.displayed?.brightness.raw == 48, "the failed power write dropped the brightness on its way")
+        await eventually { light.reported?.brightness.raw == 0x4a }
+        #expect(light.displayed?.brightness.raw == 48, "the failed power write dropped the brightness on its way")
     }
 
     @Test func aFailedBrightnessWriteIsNotKeptByAQueuedPowerWrite() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
-        store.setPower(false)
+        light.setPower(false)
         link.completeWrite(throwing: .other("refused"))
         await eventually { link.writes.count == 2 }
-        #expect(store.displayed?.brightness.raw == 125, "a brightness that never reached the bulb is still shown")
-    }
-
-    @Test func switchingBulbsDropsTheOldBulbsQueuedIntents() async {
-        store.setBrightness(Brightness(raw: 48)!)
-        await eventually { link.writesWaiting == 1 }
-        store.setBrightness(Brightness(raw: 93)!)
-
-        let other = BulbID(UUID())
-        store.choose(other)
-        link.completeWrite(throwing: .unreachable)
-        link.send(.connected(other))
-        await eventually { store.connection == .connected(other) }
-        for _ in 0..<50 { await Task.yield() }
-        #expect(link.writes == [hex("020130")], "the queued 93 was sent to the newly chosen bulb")
+        #expect(light.displayed?.brightness.raw == 125, "a brightness that never reached the bulb is still shown")
     }
 
     @Test(arguments: [LinkError.unreachable, .other("CBErrorDomain 0")])
     func intentQueuedBehindAWriteSurvivesTheLinkDying(of error: LinkError) async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
-        store.setBrightness(Brightness(raw: 93)!)
+        light.setBrightness(Brightness(raw: 93)!)
 
         link.drop(bulb, error)
-        await eventually { store.connection == .connecting(bulb) }
-        #expect(store.displayed?.brightness.raw == 93)
+        await eventually { light.connection == .connecting }
+        #expect(light.displayed?.brightness.raw == 93)
 
         link.send(.connected(bulb))
         await eventually { link.writes.count == 2 }
@@ -300,14 +289,14 @@ struct LightStoreTests {
     }
 
     @Test func intentQueuedBehindAWriteSurvivesADropReportedBeforeTheWriteFails() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
-        store.setBrightness(Brightness(raw: 93)!)
+        light.setBrightness(Brightness(raw: 93)!)
 
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { store.connection == .unreachable(bulb) }
+        await eventually { light.connection == .unreachable }
         link.completeWrite(throwing: .unreachable)
-        await eventually { store.connection == .connecting(bulb) }
+        await eventually { light.connection == .connecting }
 
         link.send(.connected(bulb))
         await eventually { link.writes.count == 2 }
@@ -315,80 +304,80 @@ struct LightStoreTests {
     }
 
     @Test func bluetoothSwitchedOffMidWriteStillReadsAsBluetoothOff() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
-        store.setBrightness(Brightness(raw: 93)!)
+        light.setBrightness(Brightness(raw: 93)!)
 
         link.drop(bulb, .unreachable)
         link.send(.bluetooth(.off))
-        await eventually { store.connection == .bluetoothOff }
+        await eventually { store.bluetooth == .off }
         for _ in 0..<50 { await Task.yield() }
-        #expect(store.connection == .bluetoothOff, "the link's refusal of a reconnect that raced the power-off read as unreachable")
+        #expect(light.connection == .waitingForBluetooth, "the link's refusal of a reconnect that raced the power-off read as unreachable")
 
         link.send(.bluetooth(.on))
-        await eventually { store.connection == .connecting(bulb) }
+        await eventually { light.connection == .connecting }
         link.send(.connected(bulb))
         await eventually { link.writes.last == hex("02015d") }
     }
 
     @Test func targetClearsTwoSecondsAfterItsWriteCompletes() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
         #expect(!sleeper.isWaiting(for: .seconds(2)))
         link.completeWrite()
         notify(brightness: 0x4a)
-        await eventually { store.reported?.brightness.raw == 0x4a && sleeper.isWaiting(for: .seconds(2)) }
-        #expect(store.displayed?.brightness.raw == 48)
+        await eventually { light.reported?.brightness.raw == 0x4a && sleeper.isWaiting(for: .seconds(2)) }
+        #expect(light.displayed?.brightness.raw == 48)
 
         sleeper.fire(.seconds(2))
-        await eventually { store.displayed?.brightness.raw == 0x4a }
-        #expect(store.isSettled)
+        await eventually { light.displayed?.brightness.raw == 0x4a }
+        #expect(light.isSettled)
     }
 
     @Test func newerIntentOutlivesTheOlderTimeout() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
         link.completeWrite()
         await eventually { sleeper.isWaiting(for: .seconds(2)) }
-        store.setBrightness(Brightness(raw: 60)!)
+        light.setBrightness(Brightness(raw: 60)!)
         await eventually { link.writesWaiting == 1 }
         sleeper.fire(.seconds(2))
         for _ in 0..<50 { await Task.yield() }
-        #expect(store.displayed?.brightness.raw == 60)
+        #expect(light.displayed?.brightness.raw == 60)
     }
 
     @Test func settingAColorDropsTheRunningEffectAtOnce() async {
         link.send(.state(bulb, hex("0101010201440404427e3d6a060101080180")))
-        await eventually { store.reported?.effect != nil }
-        store.setColor(.white(Mireds(288)!))
-        #expect(store.displayed?.effect == nil)
-        #expect(store.displayed?.color == .white(Mireds(288)!))
+        await eventually { light.reported?.effect != nil }
+        light.setColor(.white(Mireds(288)!))
+        #expect(light.displayed?.effect == nil)
+        #expect(light.displayed?.color == .white(Mireds(288)!))
     }
 
     @Test func notPairedWriteFailureAsksForPairing() async {
-        store.setPower(false)
+        light.setPower(false)
         await eventually { link.writesWaiting == 1 }
         link.completeWrite(throwing: .notPaired)
-        await eventually { store.connection == .needsPairing(bulb) }
-        #expect(store.lastWriteError == .notPaired)
-        #expect(store.displayed?.isOn == true)
+        await eventually { light.connection == .needsPairing }
+        #expect(light.lastWriteError == .notPaired)
+        #expect(light.displayed?.isOn == true)
     }
 
     @Test func aLaterSuccessfulWriteClearsTheWriteError() async {
-        store.setBrightness(Brightness(raw: 48)!)
+        light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
         link.completeWrite(throwing: .other("refused"))
-        await eventually { store.lastWriteError == .other("refused") }
+        await eventually { light.lastWriteError == .other("refused") }
 
-        store.setBrightness(Brightness(raw: 93)!)
+        light.setBrightness(Brightness(raw: 93)!)
         await eventually { link.writesWaiting == 1 }
         link.completeWrite()
-        await eventually { store.lastWriteError == nil }
+        await eventually { light.lastWriteError == nil }
     }
 
     @Test func notPairedDisconnectAsksForPairing() async {
         link.send(.disconnected(bulb, .notPaired))
-        await eventually { store.connection == .needsPairing(bulb) }
+        await eventually { light.connection == .needsPairing }
     }
 
     @Test func idleDisconnectReleasesTheBulbAndTheNextIntentReconnects() async {
@@ -398,10 +387,10 @@ struct LightStoreTests {
         sleeper.fire(.seconds(30))
         await eventually { link.disconnects == [bulb] }
         link.send(.disconnected(bulb, nil))
-        await eventually { store.connection == .idle(bulb) }
+        await eventually { light.connection == .idle }
 
-        store.setBrightness(Brightness(raw: 90)!)
-        #expect(store.connection == .connecting(bulb))
+        light.setBrightness(Brightness(raw: 90)!)
+        #expect(light.connection == .connecting)
         #expect(link.connects == [bulb, bulb])
         link.send(.connected(bulb))
         await eventually { link.writes == [hex("02015a")] }
@@ -414,58 +403,58 @@ struct LightStoreTests {
         sleeper.fire(.seconds(30))
         await eventually { link.disconnects == [bulb] }
         link.send(.disconnected(bulb, nil))
-        await eventually { store.connection == .idle(bulb) }
+        await eventually { light.connection == .idle }
         link.stateToRead = hex("01010002017d03022001")
     }
 
     @Test func aPowerToggleAfterAnIdleReleaseActsOnWhatTheBulbReportsNow() async {
         await releaseAndSwitchOffElsewhere()
-        #expect(store.displayed?.isOn == true, "the last state seen is still shown")
+        #expect(light.displayed?.isOn == true, "the last state seen is still shown")
 
-        store.togglePower()
-        #expect(store.displayed?.isOn == false, "the press shows at once")
-        #expect(store.connection == .connecting(bulb))
+        light.togglePower()
+        #expect(light.displayed?.isOn == false, "the press shows at once")
+        #expect(light.connection == .connecting)
         link.send(.connected(bulb))
         await eventually { !link.writes.isEmpty }
         #expect(link.writes == [hex("010101")], "the toggle was decided on the state from before the release")
-        #expect(store.displayed?.isOn == true)
+        #expect(light.displayed?.isOn == true)
     }
 
     @Test func aSecondPressBeforeTheBulbReportsUndoesTheFirst() async {
         await releaseAndSwitchOffElsewhere()
-        store.togglePower()
-        store.togglePower()
-        #expect(store.displayed?.isOn == true)
+        light.togglePower()
+        light.togglePower()
+        #expect(light.displayed?.isOn == true)
 
         link.send(.connected(bulb))
-        await eventually { store.reported?.isOn == false }
+        await eventually { light.reported?.isOn == false }
         for _ in 0..<50 { await Task.yield() }
         #expect(link.writes.isEmpty)
     }
 
     @Test func aSceneChosenAfterAToggleIsNotUndoneByIt() async {
         await releaseAndSwitchOffElsewhere()
-        store.togglePower()
-        store.apply(LightScene(name: "Bright", patch: ScenePatch(brightness: Brightness(raw: 254)!)))
+        light.togglePower()
+        light.apply(LightScene(name: "Bright", patch: ScenePatch(brightness: Brightness(raw: 254)!)))
 
         link.send(.connected(bulb))
         await eventually { link.writesWaiting == 1 }
         link.completeWrite()
-        await eventually { store.reported?.isOn == false }
+        await eventually { light.reported?.isOn == false }
         for _ in 0..<50 { await Task.yield() }
         #expect(link.writes == [hex("0101010201fe")], "the earlier toggle switched the scene's light off")
     }
 
     @Test func aFailedReconnectForgetsAToggleThatWasWaiting() async {
         await releaseAndSwitchOffElsewhere()
-        store.togglePower()
+        light.togglePower()
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { store.connection == .unreachable(bulb) }
-        #expect(store.displayed?.isOn == true, "the press that went nowhere is no longer shown")
+        await eventually { light.connection == .unreachable }
+        #expect(light.displayed?.isOn == true, "the press that went nowhere is no longer shown")
 
-        store.retry()
+        light.retry()
         link.send(.connected(bulb))
-        await eventually { store.reported?.isOn == false }
+        await eventually { light.reported?.isOn == false }
         for _ in 0..<50 { await Task.yield() }
         #expect(link.writes.isEmpty, "a press from before the failed connect fired later")
     }
@@ -473,28 +462,36 @@ struct LightStoreTests {
     @Test func aToggleIsDecidedOnTheLastStateSeenWhenTheFirstReadFails() async {
         await releaseAndSwitchOffElsewhere()
         link.readFailure = .other("read failed")
-        store.togglePower()
+        light.togglePower()
         link.send(.connected(bulb))
         await eventually { !link.writes.isEmpty }
         #expect(link.writes == [hex("010100")])
     }
 
     @Test func aPowerToggleWhileConnectedIsSentAtOnce() async {
-        store.togglePower()
+        light.togglePower()
         await eventually { link.writes == [hex("010100")] }
+    }
+
+    @Test func bluetoothSwitchedOffForgetsAToggleThatWasWaiting() async {
+        await releaseAndSwitchOffElsewhere()
+        light.togglePower()
+        link.send(.bluetooth(.off))
+        await eventually { store.bluetooth == .off }
+        #expect(light.displayed?.isOn == true, "no report is coming, so the press is no longer shown")
     }
 
     @Test func scanningStopsWhileTheBulbIsConnected() async {
         #expect(!link.scanning, "kept scanning with the bulb connected")
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { store.connection == .unreachable(bulb) }
+        await eventually { light.connection == .unreachable }
         #expect(link.scanning)
     }
 
     @Test func idleReleaseStopsScanningUntilTheAppReopens() async {
         // The bulb is out of reach, so the store is scanning for it when the app closes.
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { store.connection == .unreachable(bulb) }
+        await eventually { light.connection == .unreachable }
         store.setInUse(false)
         await eventually { sleeper.isWaiting(for: .seconds(30)) }
         #expect(link.scanning)
@@ -509,17 +506,17 @@ struct LightStoreTests {
     @Test func idleReleaseDuringAConnectLetsReopeningReconnect() async {
         // Hidden app: the bulb dropped, and a connect started (Bluetooth came back) just before the idle timer fired.
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { store.connection == .unreachable(bulb) }
+        await eventually { light.connection == .unreachable }
         store.setInUse(false)
-        store.retry()
-        #expect(store.connection == .connecting(bulb))
+        light.retry()
+        #expect(light.connection == .connecting)
 
         await eventually { sleeper.isWaiting(for: .seconds(30)) }
         sleeper.fire(.seconds(30))
         await eventually { link.disconnects == [bulb] }
         link.send(.disconnected(bulb, nil))
         for _ in 0..<50 { await Task.yield() }
-        #expect(store.connection == .idle(bulb), "stuck connecting after the idle release")
+        #expect(light.connection == .idle, "stuck connecting after the idle release")
 
         store.setInUse(true)
         #expect(link.connects.count == 3)
@@ -531,14 +528,14 @@ struct LightStoreTests {
         sleeper.fire(.seconds(30))
         await eventually { link.disconnects == [bulb] }
         link.send(.disconnected(bulb, nil))
-        await eventually { store.connection == .idle(bulb) }
+        await eventually { light.connection == .idle }
 
         link.send(.bluetooth(.off))
-        await eventually { store.connection == .bluetoothOff }
+        await eventually { store.bluetooth == .off }
         link.send(.bluetooth(.on))
-        await eventually { store.connection != .bluetoothOff }
+        await eventually { store.bluetooth == .on }
         #expect(link.connects == [bulb], "reclaimed the bulb while the app was closed")
-        #expect(store.connection == .idle(bulb))
+        #expect(light.connection == .idle)
 
         store.setInUse(true)
         #expect(link.connects == [bulb, bulb])
@@ -555,54 +552,54 @@ struct LightStoreTests {
 
     @Test func aFailedConnectKeepsTheQueuedIntentWithoutConnectingAgain() async {
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { store.connection == .unreachable(bulb) }
-        store.setBrightness(Brightness(raw: 93)!)
+        await eventually { light.connection == .unreachable }
+        light.setBrightness(Brightness(raw: 93)!)
         #expect(link.connects.count == 2)
 
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { store.connection == .unreachable(bulb) }
+        await eventually { light.connection == .unreachable }
         for _ in 0..<50 { await Task.yield() }
         #expect(link.connects.count == 2, "a bulb that is gone was retried without being asked")
 
-        store.retry()
+        light.retry()
         link.send(.connected(bulb))
         await eventually { link.writes == [hex("02015d")] }
     }
 
     @Test func retryReconnectsAnUnreachableBulb() async {
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { store.connection == .unreachable(bulb) }
-        store.retry()
-        #expect(store.connection == .connecting(bulb))
+        await eventually { light.connection == .unreachable }
+        light.retry()
+        #expect(light.connection == .connecting)
         link.send(.connected(bulb))
-        await eventually { store.connection == .connected(bulb) }
+        await eventually { light.connection == .connected }
     }
 
     @Test func retryAfterPairingDropsTheRefusedLinkAndConnectsAgain() async {
         link.send(.disconnected(bulb, .notPaired))
-        await eventually { store.connection == .needsPairing(bulb) }
-        store.retry()
+        await eventually { light.connection == .needsPairing }
+        light.retry()
         #expect(link.disconnects == [bulb])
         #expect(link.connects.count == 2)
         // The drop retry asked for arrives after its reconnect began, and must not end it.
         link.send(.disconnected(bulb, nil))
         for _ in 0..<50 { await Task.yield() }
-        #expect(store.connection == .connecting(bulb))
+        #expect(light.connection == .connecting)
         #expect(link.connects.count == 2)
         link.send(.connected(bulb))
-        await eventually { store.connection == .connected(bulb) }
+        await eventually { light.connection == .connected }
     }
 
     @Test func retryDoesNothingWhileConnected() {
-        store.retry()
+        light.retry()
         #expect(link.connects == [bulb])
-        #expect(store.connection == .connected(bulb))
+        #expect(light.connection == .connected)
     }
 }
 
 @MainActor
 struct BulbNameTests {
-    @Test func chosenBulbNameIsRememberedAcrossLaunches() async {
+    @Test func addedBulbNameIsRememberedAcrossLaunches() async {
         let suite = "BulbNameTests-\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -610,22 +607,22 @@ struct BulbNameTests {
 
         let link = FakeLink()
         let store = LightStore(link: link, defaults: defaults)
-        #expect(store.bulbName == nil)
+        #expect(store.lights.isEmpty)
         link.send(.discovered(bulb, name: "Desk lamp", rssi: -50))
         await eventually { !store.discovered.isEmpty }
-        store.choose(bulb)
-        #expect(store.bulbName == "Desk lamp")
+        store.add(bulb)
+        #expect(store.lights.first?.name == "Desk lamp")
 
         let relaunched = LightStore(link: FakeLink(), defaults: defaults)
-        #expect(relaunched.bulbName == "Desk lamp")
+        #expect(relaunched.lights.first?.name == "Desk lamp")
     }
 
     @Test func renamedBulbUpdatesTheName() async {
         let link = FakeLink()
         let store = LightStore(link: link, defaults: nil)
         let bulb = BulbID(UUID())
-        store.choose(bulb)
+        store.add(bulb)
         link.send(.discovered(bulb, name: "Hue lamp", rssi: -60))
-        await eventually { store.bulbName == "Hue lamp" }
+        await eventually { store.lights.first?.name == "Hue lamp" }
     }
 }

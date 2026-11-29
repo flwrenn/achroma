@@ -11,39 +11,42 @@ struct BluetoothStartupTests {
 
     @Test func waitsForBluetoothBeforeConnecting() async {
         let store = LightStore(link: link, defaults: nil)
-        store.choose(bulb)
+        store.add(bulb)
 
         #expect(link.connects.isEmpty, "asked the link to connect before Bluetooth was on")
-        #expect(store.connection != .connecting(bulb), "shows Connecting… while Bluetooth is not ready")
+        #expect(store.lights[0].connection == .waitingForBluetooth, "shows Connecting… while Bluetooth is not ready")
 
         link.send(.bluetooth(.on))
         await eventually { link.connects == [bulb] }
-        #expect(store.connection == .connecting(bulb))
+        #expect(store.lights[0].connection == .connecting)
     }
 
     @Test func saysItIsWaitingForPermissionThenConnects() async {
         let store = LightStore(link: link, defaults: nil)
-        store.choose(bulb)
+        store.add(bulb)
         link.send(.bluetooth(.pending(awaitingPermission: true)))
-        await eventually { store.connection == .bluetoothStarting(awaitingPermission: true) }
+        await eventually { store.bluetooth == .pending(awaitingPermission: true) }
+        #expect(store.lights[0].connection == .waitingForBluetooth)
         #expect(link.connects.isEmpty)
 
         link.send(.bluetooth(.on))
-        await eventually { store.connection == .connecting(bulb) }
+        await eventually { store.lights[0].connection == .connecting }
         #expect(link.connects == [bulb])
     }
 
     @Test func bluetoothResettingMidSessionWaitsAgain() async {
         let store = LightStore(link: link, defaults: nil)
         link.send(.bluetooth(.on))
-        store.choose(bulb)
-        await eventually { link.connects == [bulb] }
+        await eventually { store.bluetooth == .on }
+        store.add(bulb)
+        #expect(link.connects == [bulb])
         link.send(.connected(bulb))
-        await eventually { store.connection == .connected(bulb) }
+        await eventually { store.lights[0].connection == .connected }
 
         link.send(.disconnected(bulb, .unreachable))
         link.send(.bluetooth(.pending(awaitingPermission: false)))
-        await eventually { store.connection == .bluetoothStarting(awaitingPermission: false) }
+        await eventually { store.lights[0].connection == .waitingForBluetooth }
+        #expect(store.bluetooth == .pending(awaitingPermission: false))
 
         link.send(.bluetooth(.on))
         await eventually { link.connects == [bulb, bulb] }

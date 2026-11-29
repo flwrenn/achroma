@@ -14,7 +14,7 @@ struct MenuPanel: View {
 
     var body: some View {
         let presentation = Presentation(store: store)
-        LightTimeline(state: store.displayed) { look in
+        LightTimeline(state: store.target?.displayed) { look in
             VStack(alignment: .leading, spacing: 0) {
                 switch presentation.stage {
                 case let .controls(state):
@@ -30,7 +30,7 @@ struct MenuPanel: View {
                         // The message stage carries its own Try again; this one is for controls kept on screen.
                         if presentation.alert != nil, case .controls = presentation.stage {
                             Spacer()
-                            TextLink(title: "Try again") { store.retry() }
+                            TextLink(title: "Try again") { store.target?.retry() }
                         }
                     }
                     .padding(4)
@@ -53,23 +53,23 @@ struct MenuPanel: View {
         .fontDesign(.rounded)
         .preferredColorScheme(.dark)
         .background(WindowBridge(onVisibilityChange: { presence.panelVisible = $0 }))
-        .onAppear { if let color = store.displayed?.color { mode = LightMode(color) } }
-        .onChange(of: store.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
+        .onAppear { if let color = store.target?.displayed?.color { mode = LightMode(color) } }
+        .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
     }
 
     private func controls(_ state: LightState, _ look: LightLook, name: String) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 11) {
-                Orb(look: look, size: 32, name: name) { store.togglePower() }
+                Orb(look: look, size: 32, name: name) { store.target?.togglePower() }
                 Text(name)
                     .font(.system(size: 14, weight: .semibold))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                PowerSwitch(isOn: state.isOn, look: look) { store.togglePower() }
+                PowerSwitch(isOn: state.isOn, look: look) { store.target?.togglePower() }
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    BrightnessPill(brightness: state.brightness, look: look, height: 32) { store.adjustBrightness($0) }
+                    BrightnessPill(brightness: state.brightness, look: look, height: 32) { store.target?.adjustBrightness($0) }
                     Text(Describe.percent(state.brightness))
                         .font(.system(size: 12))
                         .monospacedDigit()
@@ -82,22 +82,22 @@ struct MenuPanel: View {
                 ZStack {
                     switch mode {
                     case .color:
-                        HueStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
+                        HueStrip(state: state, height: 20, thumbSize: 18) { store.target?.adjustColor($0) }
                             .transition(.modeSwap(reduceMotion: reduceMotion))
                     case .white:
-                        TemperatureStrip(state: state, height: 20, thumbSize: 18) { store.adjustColor($0) }
+                        TemperatureStrip(state: state, height: 20, thumbSize: 18) { store.target?.adjustColor($0) }
                             .transition(.modeSwap(reduceMotion: reduceMotion))
                     }
                 }
                 .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: mode)
                 .padding(.top, 10)
                 disclosure("Scenes", isOpen: $scenesOpen) {
-                    SceneList(scenes: scenes, state: state, compact: true) { store.apply($0) }
+                    SceneList(scenes: scenes, state: state, compact: true) { store.target?.apply($0) }
                 }
                 .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
                 .padding(.top, 12)
                 disclosure("Effects", isOpen: $effectsOpen) {
-                    EffectsSection(state: state, compact: true, toggle: store.toggleEffect, setSpeed: { store.startEffect($0.effect, speed: $1) })
+                    EffectsSection(state: state, compact: true, toggle: { store.target?.toggleEffect($0) }, setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
                 }
             }
             .opacity(state.isOn ? 1 : 0.5)

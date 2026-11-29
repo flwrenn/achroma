@@ -42,10 +42,10 @@ struct StageMessageView: View {
             case .needsPairing:
                 title("Pair \(name)")
                 PairingSteps(compact: compact)
-                SoftButton(title: "Try again") { store.retry() }
+                SoftButton(title: "Try again") { store.target?.retry() }
             case .unreachable:
                 line(Presentation.unreachableText(name))
-                SoftButton(title: "Try again") { store.retry() }
+                SoftButton(title: "Try again") { store.target?.retry() }
             }
         }
         .multilineTextAlignment(compact ? .leading : .center)
@@ -85,7 +85,7 @@ struct PairingSteps: View {
     }
 }
 
-/// Lists the bulbs in range when none is remembered.
+/// Lists the bulbs in range that are not remembered yet.
 struct BulbChooser: View {
     let compact: Bool
     @Environment(LightStore.self) private var store
@@ -95,7 +95,7 @@ struct BulbChooser: View {
             Text("Choose a light")
                 .font(.system(size: compact ? 14 : 17, weight: .semibold))
                 .foregroundStyle(Theme.text)
-            if store.discovered.isEmpty {
+            if store.nearby.isEmpty {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text("Looking for Hue lights nearby…").font(.system(size: 13)).foregroundStyle(Theme.secondary)
@@ -103,8 +103,8 @@ struct BulbChooser: View {
                 .padding(.vertical, 6)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(store.discovered.sorted { $0.rssi > $1.rssi }) { bulb in
-                        Button { store.choose(bulb.id) } label: {
+                    ForEach(store.nearby.sorted { $0.rssi > $1.rssi }) { bulb in
+                        Button { store.add(bulb.id) } label: {
                             HStack {
                                 Text(bulb.name).font(.system(size: 14)).foregroundStyle(Theme.text)
                                 Spacer()

@@ -17,13 +17,13 @@ struct MainWindow: View {
 
     var body: some View {
         let presentation = Presentation(store: store)
-        LightTimeline(state: store.displayed) { look in
+        LightTimeline(state: store.target?.displayed) { look in
             VStack(spacing: 0) {
                 header(presentation, look)
                 if let alert = presentation.alert {
                     HStack(spacing: 10) {
                         Text(alert).foregroundStyle(Theme.alert)
-                        TextLink(title: "Try again") { store.retry() }
+                        TextLink(title: "Try again") { store.target?.retry() }
                     }
                     .font(.system(size: 13))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -69,8 +69,8 @@ struct MainWindow: View {
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .background(WindowBridge(configure: configure, onVisibilityChange: { presence.windowVisible = $0 }))
-        .onAppear { if let color = store.displayed?.color { mode = LightMode(color) } }
-        .onChange(of: store.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
+        .onAppear { if let color = store.target?.displayed?.color { mode = LightMode(color) } }
+        .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
     }
 
     // MARK: Header
@@ -110,7 +110,7 @@ struct MainWindow: View {
 
     private func controls(_ state: LightState, _ look: LightLook, name: String) -> some View {
         VStack(spacing: 0) {
-            Orb(look: look, size: 132, name: name) { store.togglePower() }
+            Orb(look: look, size: 132, name: name) { store.target?.togglePower() }
             VStack(spacing: 0) {
                 Text(Describe.light(state))
                     .font(.system(size: 14))
@@ -123,11 +123,11 @@ struct MainWindow: View {
                 ZStack {
                     switch mode {
                     case .color:
-                        ColorWheel(point: state.color.hueSaturation, showsKnob: state.effect == nil) { store.adjustColor(.color($0)) }
+                        ColorWheel(point: state.color.hueSaturation, showsKnob: state.effect == nil) { store.target?.adjustColor(.color($0)) }
                             .frame(width: 208, height: 208)
                             .transition(.modeSwap(reduceMotion: reduceMotion))
                     case .white:
-                        TemperatureDisc(state: state, lateral: $temperatureKnobLateral) { store.adjustColor($0) }
+                        TemperatureDisc(state: state, lateral: $temperatureKnobLateral) { store.target?.adjustColor($0) }
                             .frame(width: 208, height: 208)
                             .transition(.modeSwap(reduceMotion: reduceMotion))
                     }
@@ -140,7 +140,7 @@ struct MainWindow: View {
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Theme.secondary)
                         .accessibilityHidden(true)
-                    BrightnessPill(brightness: state.brightness, look: look, height: 44) { store.adjustBrightness($0) }
+                    BrightnessPill(brightness: state.brightness, look: look, height: 44) { store.target?.adjustBrightness($0) }
                     Text(Describe.percent(state.brightness))
                         .font(.system(size: 15, weight: .medium))
                         .monospacedDigit()
@@ -161,9 +161,9 @@ struct MainWindow: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle("Scenes").padding(.bottom, 6)
                 if let state {
-                    SceneList(scenes: scenes, state: state, compact: false) { store.apply($0) }
+                    SceneList(scenes: scenes, state: state, compact: false) { store.target?.apply($0) }
                     SectionTitle("Effects").padding(.top, 24).padding(.bottom, 6)
-                    EffectsSection(state: state, compact: false, toggle: store.toggleEffect, setSpeed: { store.startEffect($0.effect, speed: $1) })
+                    EffectsSection(state: state, compact: false, toggle: { store.target?.toggleEffect($0) }, setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
                 } else {
                     Text("Scenes and effects appear once a light is connected.")
                         .font(.system(size: 13))
