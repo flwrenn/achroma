@@ -9,20 +9,31 @@ A Swift package, no Xcode project.
 ```
 Package.swift                 swift-tools 6.0, platform macOS 14
 Sources/BulbKit/              library: protocol, Bluetooth link, state store
-  LightState.swift            Brightness, Mireds, LightColor, Effect, LightState, LightPatch
-  HueCodec.swift              pure encode/decode of the bulb's bytes
-  BulbLink.swift              the link protocol, LinkEvent, LinkError, BulbID
-  CoreBluetoothLink.swift     CoreBluetooth adapter behind the protocol
-  Light.swift                 @Observable, one per remembered bulb: its connection, state, and write queue
-  LightStore.swift            @Observable owner of what the lights share: Bluetooth, the list, the selection
-  LightTarget.swift           what the controls act on: one light, or all of them
-  SimulatedLink.swift         a link with no Bluetooth, for --simulate and --snapshot
-  Scenes.swift                LightScene and its UserDefaults storage
-  ColorMath.swift             wheel hue/saturation <-> CIE xy clamped to gamut C, xy and kelvin -> display RGB
-Sources/Achroma/              executable: SwiftUI app, window, menu bar panel, and Settings, plus the --simulate and --snapshot modes
+  Model/
+    LightState.swift          Brightness, Mireds, LightColor, Effect, LightState, LightPatch
+    Light.swift               @Observable, one per remembered bulb: its connection, state, and write queue
+    LightTarget.swift         what the controls act on: one light, or all of them
+    Scenes.swift              LightScene and its UserDefaults storage
+  Codec/
+    HueCodec.swift            pure encode/decode of the bulb's bytes
+    ColorMath.swift           wheel hue/saturation <-> CIE xy clamped to gamut C, xy and kelvin -> display RGB
+  Link/
+    BulbLink.swift            the link protocol, LinkEvent, LinkError, BulbID
+    CoreBluetoothLink.swift   CoreBluetooth adapter behind the protocol
+    SimulatedLink.swift       a link with no Bluetooth, for --simulate and --snapshot
+  Store/
+    LightStore.swift          @Observable owner of what the lights share: Bluetooth, the list, the selection
+Sources/AchromaUI/            library: SwiftUI app, window, menu bar panel, and Settings, plus the --simulate and --snapshot modes
+  App/                        the App and its delegate, Settings and open at login, launch modes, snapshots, intents
+  Window/                     the main window, its stage, the lights sidebar, and the bouquet
+  Panel/                      the menu bar panel
+  Controls/                   orb and glow, sliders, color wheel and temperature disc, mode picker, scene and effect lists
+  Presentation/               what the interface shows and says for a target, and how a light looks on screen
+  Theme.swift                 design tokens
+Sources/Achroma/              executable: the @main entry, which starts AchromaUI
 Sources/achroma-cli/          executable: drives a real bulb through LightStore, for testing without the UI
 Tests/BulbKitTests/           codec tests on captured bytes, light and store tests on a fake link
-Tests/AchromaTests/           bouquet layout, sidebar, presentation, launch modes, and the temperature disc's geometry
+Tests/AchromaUITests/         bouquet layout, sidebar, presentation, launch modes, and the temperature disc's geometry
 scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app, ad-hoc codesign
 ```
 
@@ -297,11 +308,13 @@ struct LightScene: Codable, Identifiable {
 struct SceneStorage { func load() -> [LightScene]; func save(_ scenes: [LightScene]) }
 ```
 
-Named `LightScene` rather than `Scene` because the app target imports SwiftUI, whose `Scene` protocol appears in `var body: some Scene`. A color look also stops any running effect.
+Named `LightScene` rather than `Scene` because AchromaUI imports SwiftUI, whose `Scene` protocol appears in `var body: some Scene`. A color look also stops any running effect.
 
 Stored as JSON in `UserDefaults`. First launch seeds Reading, Wind down, Focus, Night light, and Candlelight.
 
-## App (Achroma target)
+## App (AchromaUI and Achroma targets)
+
+`Main` is the only file of the Achroma executable. Everything else lives in the AchromaUI library, which the tests import. What `Main` calls across that boundary has `package` access.
 
 ```swift
 @main enum Main { static func main() }            // --snapshot renders and exits; anything else starts AchromaApp
