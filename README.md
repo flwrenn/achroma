@@ -24,9 +24,9 @@ To try the interface without bulbs, run `swift run Achroma --simulate 3`. For de
 
 Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. Each rebuild changes that signature, so macOS re-checks Bluetooth access on the next launch, and the window shows "Waiting for Bluetooth access" until it does. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.
 
-Achroma opens a window and a menu bar item. Closing the window keeps the menu bar item. About 30 seconds after both are closed, Achroma lets go of every bulb so the phone's Hue app can reach them. Opening either one reconnects.
+Closing Achroma's last window removes it from the app switcher. The menu bar item stays available. Choose **Open Achroma** in its panel to bring the window back. About 30 seconds after both the main window and panel are closed, Achroma lets go of every bulb so the phone's Hue app can reach them. Opening either one reconnects.
 
-To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,). Started that way, Achroma sits in the menu bar without opening its window and does not connect to the bulb until you open the panel or the window. Opening Achroma again from the Dock or a launcher brings the window up.
+To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,). Started that way, Achroma sits in the menu bar without opening its window and does not connect to the bulb until you open the panel or the window. Opening Achroma again from Finder or a launcher brings the window up.
 
 `achroma-cli` drives the bulb from a terminal without the UI. See [docs/architecture.md](docs/architecture.md).
 

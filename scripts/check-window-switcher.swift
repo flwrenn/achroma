@@ -1,4 +1,3 @@
-// Usage: swift scripts/check-window-switcher.swift dist/Achroma.app
 // Run in a logged-in session with Accessibility access for the terminal.
 import AppKit
 import ApplicationServices
@@ -30,10 +29,14 @@ func check(_ bundle: URL) async throws {
     }
     let configuration = NSWorkspace.OpenConfiguration()
     configuration.createsNewApplicationInstance = true
+    configuration.arguments = ["--simulate"]
     let instance: NSRunningApplication = try await withCheckedThrowingContinuation { continuation in
         NSWorkspace.shared.openApplication(at: bundle, configuration: configuration) { app, error in
-            if let app { continuation.resume(returning: app) }
-            else { continuation.resume(throwing: error ?? Failure("Launch failed")) }
+            if let app {
+                continuation.resume(returning: app)
+            } else {
+                continuation.resume(throwing: error ?? Failure("Launch failed"))
+            }
         }
     }
     defer { instance.terminate() }
@@ -49,19 +52,22 @@ func check(_ bundle: URL) async throws {
         NSRunningApplication(processIdentifier: pid)?.activationPolicy
     }
     guard wait(for: { mainWindow() != nil && policy() == .regular }),
-          let window = mainWindow(), let close = attribute(window, kAXCloseButtonAttribute) else {
+        let window = mainWindow(), let close = attribute(window, kAXCloseButtonAttribute)
+    else {
         throw Failure("Expected the main window and a regular application")
     }
     guard AXUIElementPerformAction(close as! AXUIElement, kAXPressAction as CFString) == .success,
-          wait(for: { mainWindow() == nil }) else { throw Failure("The main window did not close") }
+        wait(for: { mainWindow() == nil })
+    else { throw Failure("The main window did not close") }
     guard wait(for: { policy() == .accessory }) else {
         let actual = policy() == .regular ? "regular" : String(describing: policy())
         throw Failure("Window closed; expected accessory, got \(actual)")
     }
     print("Window closed; application is accessory")
-    let reopen = NSAppleEventDescriptor(eventClass: kCoreEventClass, eventID: kAEReopenApplication,
-                                       targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
-                                       returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    let reopen = NSAppleEventDescriptor(
+        eventClass: kCoreEventClass, eventID: kAEReopenApplication,
+        targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
+        returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
     _ = try reopen.sendEvent(options: .noReply, timeout: 5)
     guard wait(for: { mainWindow() != nil && policy() == .regular }) else {
         throw Failure("Expected a regular application after reopen")
@@ -70,7 +76,9 @@ func check(_ bundle: URL) async throws {
 }
 
 do {
-    guard CommandLine.arguments.count == 2 else { throw Failure("Expected a path to Achroma.app") }
+    guard CommandLine.arguments.count == 2 else {
+        throw Failure("usage: swift scripts/check-window-switcher.swift dist/Achroma.app")
+    }
     try await check(URL(fileURLWithPath: CommandLine.arguments[1]))
 } catch {
     print("FAIL: \(error)")

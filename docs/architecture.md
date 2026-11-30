@@ -366,6 +366,8 @@ The explicit close dates from the macOS 14 deployment target. A test binary stam
 
 Opening the app again while it runs sends a reopen event. On the old build, SwiftUI did not bring a closed `Window` back. `applicationShouldHandleReopen` shows the main window when it is closed. It does not go by AppKit's `hasVisibleWindows`, because an open Settings window counts as one. The panel's "Open Achroma" uses `openWindow`.
 
+`AppDelegate` keeps the app in the Dock and app switcher while the main window or Settings is open. It tracks closes separately from `Presence`: minimizing, hiding, or covering a window does not close it. When only the menu bar item remains, the delegate switches the app's activation policy to `.accessory`. Opening an ordinary window restores `.regular`.
+
 With Achroma quit, run `swift scripts/launch-as-login-item.swift dist/Achroma.app` to send the login-item event to the bundle. This checks how the app handles the event without logging out. A real logout and login has not been tested.
 
 ### The login item

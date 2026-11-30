@@ -42,9 +42,40 @@ package struct AchromaApp: App {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var openWindows: Set<NSWindow> = []
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.appearance = NSAppearance(named: .darkAqua)
+        openWindows = Set(NSApp.windows.filter { isOrdinaryWindow($0) && ($0.isVisible || $0.isMiniaturized) })
+        let center = NotificationCenter.default
+        center.addObserver(
+            self, selector: #selector(windowBecameKey), name: NSWindow.didBecomeKeyNotification, object: nil)
+        center.addObserver(
+            self, selector: #selector(windowWillClose), name: NSWindow.willCloseNotification, object: nil)
         if Self.launchedAsLoginItem { closeMainWindowUnseen() }
+        updateActivationPolicy()
+    }
+
+    private func isOrdinaryWindow(_ window: NSWindow) -> Bool {
+        window.styleMask.contains(.titled) && !(window is NSPanel)
+    }
+
+    @objc private func windowBecameKey(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, isOrdinaryWindow(window) else { return }
+        openWindows.insert(window)
+        updateActivationPolicy()
+    }
+
+    @objc private func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, openWindows.remove(window) != nil else { return }
+        updateActivationPolicy()
+    }
+
+    private func updateActivationPolicy() {
+        let policy: NSApplication.ActivationPolicy = openWindows.isEmpty ? .accessory : .regular
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        if policy == .regular { NSApp.activate() }
     }
 
     /// macOS marks the event that launches a login item. The event is current only while the app finishes launching.
@@ -68,11 +99,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Opening Achroma again from a launcher or the Dock while it runs with its window closed, which is how it
-    /// sits after a login start. Built against the macOS 14 SDK, SwiftUI does not bring a closed `Window` back
-    /// for this event (measured), so the window is shown here. `hasVisibleWindows` is not the test, because an
+    /// sits after a login start. The original build did not bring a closed `Window` back for this event,
+    /// so the window is shown here. `hasVisibleWindows` is not the test, because an
     /// open Settings window counts. A minimized window is left to AppKit, which restores it.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
-        if let window = mainWindow, !window.isVisible, !window.isMiniaturized {
+        if let window = mainWindow, !openWindows.contains(window) {
+            openWindows.insert(window)
+            updateActivationPolicy()
             window.makeKeyAndOrderFront(nil)
         }
         return true
