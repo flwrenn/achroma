@@ -97,6 +97,17 @@ struct GroupPresentationTests {
 }
 
 /// One light selected: what the single-light app showed.
+struct PanelRowTests {
+    @Test func aRowOffersNoSwitchOnlyWhenNoMemberCanTakeAPowerChange() {
+        #expect(Presentation.rowBlock([.needsPairing]) == "Not paired")
+        #expect(Presentation.rowBlock([.needsPairing, .needsPairing]) == "Not paired")
+        #expect(Presentation.rowBlock([.needsPairing, .connected]) == nil)
+        for connection in [Connection.connected, .connecting, .idle, .unreachable, .waitingForBluetooth] {
+            #expect(Presentation.rowBlock([connection]) == nil)
+        }
+    }
+}
+
 struct LightPresentationTests {
     let state = LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!))
 

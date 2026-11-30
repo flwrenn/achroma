@@ -35,7 +35,7 @@ struct MenuPanel: View {
                         // The message stage carries its own Try again; this one is for controls kept on screen.
                         if presentation.alert != nil, case .controls = presentation.stage {
                             Spacer()
-                            TextLink(title: "Try again") { store.target?.retry() }
+                            TextLink(title: "Try again") { store.target?.retryUnreachable() }
                         }
                     }
                     .padding(4)
@@ -143,8 +143,13 @@ struct MenuPanel: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Show \(target.name)")
                     .accessibilityAddTraits(selected ? .isSelected : [])
-                    LightTimeline(target: target) { look in
-                        PowerSwitch(isOn: look.isOn, look: look, label: target.name) { target.togglePower() }
+                    if let blocked = Presentation.rowBlock(target.lights.map(\.connection)) {
+                        // A switch here would take a press it cannot send. Choosing the row shows how to pair.
+                        Text(blocked).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                    } else {
+                        LightTimeline(target: target) { look in
+                            PowerSwitch(isOn: look.isOn, look: look, label: target.name) { target.togglePower() }
+                        }
                     }
                 }
                 .padding(.vertical, 5)

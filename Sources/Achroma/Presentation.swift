@@ -160,6 +160,11 @@ struct Presentation {
         }
     }
 
+    /// What a panel row says in place of its switch when no member can take a power change until it is paired.
+    static func rowBlock(_ connections: [Connection]) -> String? {
+        connections.allSatisfy { $0 == .needsPairing } ? "Not paired" : nil
+    }
+
     static func unreachableText(_ name: String) -> String {
         "Can't reach \(name). Close the Hue app on your phone and try again."
     }
