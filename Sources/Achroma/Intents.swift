@@ -13,12 +13,6 @@ extension LightTarget {
         lights.allSatisfy { $0.displayed.map(scene.isShown) ?? false }
     }
 
-    /// Connects again to the members that could not be reached. A member that needs pairing is left alone: retrying
-    /// it drops its link to ask for pairing again, which only the pairing message should start.
-    func retryUnreachable() {
-        for light in lights where light.connection == .unreachable { light.retry() }
-    }
-
     func adjustBrightness(_ value: Brightness) {
         turnOnIfOff()
         setBrightness(value)

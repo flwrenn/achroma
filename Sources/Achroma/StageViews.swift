@@ -50,7 +50,7 @@ struct StageMessageView: View {
                 }
             case .unreachable:
                 line(presentation.alert ?? Presentation.unreachableText(name))
-                SoftButton(title: "Try again") { store.target?.retry() }
+                SoftButton(title: "Try again") { store.target?.retryUnreachable() }
             case .unpaired:
                 line(presentation.pairingHint ?? "")
             }

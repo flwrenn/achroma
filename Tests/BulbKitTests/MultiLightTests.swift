@@ -276,6 +276,19 @@ struct TwoLightsTests {
         #expect(link.writes(to: b) == [hex("020130")])
     }
 
+    @Test func retryingTheUnreachableLeavesALightThatNeedsPairingAlone() async throws {
+        link.drop(a, .unreachable)
+        link.send(.disconnected(b, .notPaired))
+        await eventually { first.connection == .unreachable && second.connection == .needsPairing }
+        let (connects, disconnects) = (link.connects, link.disconnects)
+
+        try all.retryUnreachable()
+        #expect(first.connection == .connecting)
+        #expect(second.connection == .needsPairing)
+        #expect(link.connects == connects + [a])
+        #expect(link.disconnects == disconnects, "retrying dropped the unpaired light's link to ask for pairing again")
+    }
+
     @Test func togglingAllLightsSwitchesThemOffWhenAnyIsOnAndOnWhenNoneIs() async throws {
         await report(second, on: false)
         try all.togglePower()

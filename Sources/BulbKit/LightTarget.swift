@@ -38,6 +38,12 @@ public struct LightTarget: Identifiable {
     public func apply(_ scene: LightScene) { for light in lights { light.apply(scene) } }
     public func retry() { for light in lights { light.retry() } }
 
+    /// Connects again to the members that could not be reached. A member that needs pairing is left alone: retrying
+    /// it drops its link to ask for pairing again, which only the pairing message should start.
+    public func retryUnreachable() {
+        for light in lights where light.connection == .unreachable { light.retry() }
+    }
+
     public func setBrightness(_ value: Brightness) { for light in lit { light.setBrightness(value) } }
     public func setColor(_ color: LightColor) { for light in lit { light.setColor(color) } }
     public func startEffect(_ effect: Effect, speed: UInt8) { for light in lit { light.startEffect(effect, speed: speed) } }
