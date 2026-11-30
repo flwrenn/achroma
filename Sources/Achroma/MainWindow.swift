@@ -25,7 +25,7 @@ struct MainWindow: View {
                 if let alert = presentation.alert {
                     HStack(spacing: 10) {
                         Text(alert).foregroundStyle(Theme.alert)
-                        TextLink(title: "Try again") { store.target?.retry() }
+                        TextLink(title: "Try again") { store.target?.retryUnreachable() }
                     }
                     .font(.system(size: 13))
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -49,7 +49,7 @@ struct MainWindow: View {
                                 .frame(maxHeight: .infinity, alignment: .top)
                                 .overlay(alignment: .trailing) { Theme.hairline.frame(width: 1) }
                         }
-                        mainColumn(presentation, look, width: mainWidth)
+                        mainColumn(presentation, look)
                             .frame(width: mainWidth)
                             .frame(maxHeight: .infinity)
                         if isShown(.scenes) {
@@ -122,11 +122,11 @@ struct MainWindow: View {
     // MARK: Main column
 
     @ViewBuilder
-    private func mainColumn(_ presentation: Presentation, _ look: LightLook, width: CGFloat) -> some View {
+    private func mainColumn(_ presentation: Presentation, _ look: LightLook) -> some View {
         Group {
             switch presentation.stage {
             case let .controls(state):
-                controls(state, look, name: presentation.name, columnWidth: width)
+                controls(state, look, name: presentation.name)
             case .choose:
                 BulbChooser(compact: false)
             case .add:
@@ -141,7 +141,7 @@ struct MainWindow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func controls(_ state: LightState, _ look: LightLook, name: String, columnWidth: CGFloat) -> some View {
+    private func controls(_ state: LightState, _ look: LightLook, name: String) -> some View {
         VStack(spacing: 0) {
             if store.lights.count > 1, let target = store.target {
                 // One target at a time. The lights sidebar is where the others are.
