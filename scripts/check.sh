@@ -1,0 +1,45 @@
+#!/bin/sh
+# Runs the checks CI runs. With no argument, runs all of them.
+#   scripts/check.sh lint   toolchain, formatting, commit messages
+#   scripts/check.sh test   build and test
+# Commit messages are checked over $CHECK_RANGE, default origin/main..HEAD. Set it empty to skip.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+step() { printf '\n==> %s\n' "$*"; }
+
+lint() {
+	step "Toolchain"
+	want="Xcode $(cat .xcode-version)"
+	have=$(xcodebuild -version | sed -n 1p)
+	if [ "$have" != "$want" ]; then
+		echo "$have is selected, this repository builds with $want (.xcode-version)." >&2
+		echo "Select it with xcode-select or DEVELOPER_DIR." >&2
+		exit 1
+	fi
+	echo "$have, $(swift --version 2>/dev/null | sed -n 's/.*\(Swift version [0-9.]*\).*/\1/p')"
+
+	step "Format"
+	swift format lint --strict --recursive --parallel Package.swift Sources Tests scripts
+
+	range=${CHECK_RANGE-origin/main..HEAD}
+	if [ -n "$range" ]; then
+		step "Commit messages ($range)"
+		scripts/commit-lint.sh "$range"
+	fi
+}
+
+test_() {
+	step "Build"
+	swift build --build-tests
+	step "Test"
+	swift test --skip-build
+}
+
+case ${1-all} in
+lint) lint ;;
+test) test_ ;;
+all) lint && test_ ;;
+*) echo "usage: scripts/check.sh [lint|test]" >&2 && exit 2 ;;
+esac
