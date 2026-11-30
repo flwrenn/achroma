@@ -1,0 +1,12 @@
+#!/bin/sh
+# Lints the staged version of each staged Swift file. scripts/format.sh fixes what it reports.
+set -eu
+
+failed=0
+for file in $(git diff --cached --name-only --diff-filter=ACMR -- '*.swift'); do
+	git show ":$file" | swift format lint --strict --assume-filename "$file" - || failed=1
+done
+if [ $failed -ne 0 ]; then
+	echo "pre-commit: run scripts/format.sh, review the result, and stage it." >&2
+fi
+exit $failed

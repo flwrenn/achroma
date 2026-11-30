@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs the full check before anything leaves the machine. CI runs the same script.
+exec "$(git rev-parse --show-toplevel)/scripts/check.sh"
