@@ -15,6 +15,6 @@ let package = Package(
         .executableTarget(name: "Achroma", dependencies: ["AchromaUI"]),
         .executableTarget(name: "achroma-cli", dependencies: ["BulbKit"]),
         .testTarget(name: "BulbKitTests", dependencies: ["BulbKit"]),
-        .testTarget(name: "AchromaTests", dependencies: ["AchromaUI", "BulbKit"]),
+        .testTarget(name: "AchromaUITests", dependencies: ["AchromaUI", "BulbKit"]),
     ]
 )
