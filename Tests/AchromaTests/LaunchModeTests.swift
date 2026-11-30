@@ -1,3 +1,4 @@
+import Foundation
 import BulbKit
 import Testing
 @testable import Achroma
@@ -69,5 +70,10 @@ struct SimulationTests {
         all.apply(scene)
         await wait { all.isSettled }
         #expect(all.shows(scene))
+
+        // One more light whose bulb is out of range never reports, so it cannot be showing the scene.
+        store.add(BulbID(UUID()))
+        let withSilent = try #require(store.target(for: .all))
+        #expect(!withSilent.shows(scene), "a light that has not reported counted as showing the scene")
     }
 }

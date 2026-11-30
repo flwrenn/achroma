@@ -7,10 +7,16 @@ extension LightTarget {
 
     var onCount: Int { lights.count { $0.displayed?.isOn == true } }
 
-    /// Whether every member shows the scene. The aggregate state leaves out the members that are off.
+    /// Whether every member shows the scene. The aggregate state leaves out the members that are off, and a member
+    /// that has not reported yet shows nothing.
     func shows(_ scene: LightScene) -> Bool {
-        let states = lights.compactMap(\.displayed)
-        return !states.isEmpty && states.allSatisfy(scene.isShown)
+        lights.allSatisfy { $0.displayed.map(scene.isShown) ?? false }
+    }
+
+    /// Connects again to the members that could not be reached. A member that needs pairing is left alone: retrying
+    /// it drops its link to ask for pairing again, which only the pairing message should start.
+    func retryUnreachable() {
+        for light in lights where light.connection == .unreachable { light.retry() }
     }
 
     func adjustBrightness(_ value: Brightness) {
