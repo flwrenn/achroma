@@ -5,7 +5,7 @@ import SwiftUI
 /// `Achroma --snapshot <dir>`: pictures of the window and the panel on simulated bulbs, for reviewing the interface
 /// without a screen or a bulb. Nothing is shown: each picture is a hosting view in a window that is never ordered in.
 @MainActor
-enum Snapshots {
+package enum Snapshots {
     struct Scenario {
         enum Surface { case window, panel }
 
@@ -34,7 +34,7 @@ enum Snapshots {
 
     private static let scale: CGFloat = 2
 
-    static func run(directory: String?) -> Never {
+    package static func run(directory: String?) -> Never {
         guard let directory else {
             FileHandle.standardError.write(Data("usage: Achroma --snapshot <directory>\n".utf8))
             exit(64)

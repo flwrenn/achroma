@@ -1,6 +1,6 @@
 import CoreGraphics
 import Testing
-@testable import Achroma
+@testable import AchromaUI
 
 struct BouquetLayoutTests {
     @Test func orbsShrinkAsLightsAreAdded() {

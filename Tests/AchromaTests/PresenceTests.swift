@@ -1,5 +1,5 @@
 import Testing
-@testable import Achroma
+@testable import AchromaUI
 
 @MainActor
 struct PresenceTests {

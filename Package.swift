@@ -11,9 +11,10 @@ let package = Package(
     ],
     targets: [
         .target(name: "BulbKit"),
-        .executableTarget(name: "Achroma", dependencies: ["BulbKit"]),
+        .target(name: "AchromaUI", dependencies: ["BulbKit"]),
+        .executableTarget(name: "Achroma", dependencies: ["AchromaUI"]),
         .executableTarget(name: "achroma-cli", dependencies: ["BulbKit"]),
         .testTarget(name: "BulbKitTests", dependencies: ["BulbKit"]),
-        .testTarget(name: "AchromaTests", dependencies: ["Achroma", "BulbKit"]),
+        .testTarget(name: "AchromaTests", dependencies: ["AchromaUI", "BulbKit"]),
     ]
 )

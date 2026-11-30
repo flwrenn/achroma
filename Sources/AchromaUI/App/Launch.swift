@@ -2,7 +2,7 @@ import BulbKit
 import Foundation
 
 /// How this process was started.
-enum LaunchMode: Equatable {
+package enum LaunchMode: Equatable {
     case app
     /// The real interface on simulated bulbs: `--simulate [n]`, n remembered lights, 3 when not given.
     case simulate(lights: Int)
@@ -24,8 +24,8 @@ enum LaunchMode: Equatable {
 }
 
 @MainActor
-enum Launch {
-    static let mode = LaunchMode(arguments: CommandLine.arguments)
+package enum Launch {
+    package static let mode = LaunchMode(arguments: CommandLine.arguments)
 
     /// Where the app keeps its settings. A simulated run gets a suite of its own, emptied at each start, so it
     /// never reads or writes the real app's.

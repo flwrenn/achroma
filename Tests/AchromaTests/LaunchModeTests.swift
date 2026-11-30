@@ -1,7 +1,7 @@
 import Foundation
 import BulbKit
 import Testing
-@testable import Achroma
+@testable import AchromaUI
 
 struct LaunchModeTests {
     @Test func noFlagStartsTheApp() {

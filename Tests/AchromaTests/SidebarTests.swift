@@ -1,7 +1,7 @@
 import BulbKit
 import CoreGraphics
 import Testing
-@testable import Achroma
+@testable import AchromaUI
 
 struct SidebarFrameTests {
     let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)

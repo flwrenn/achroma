@@ -1,7 +1,7 @@
 import BulbKit
 import CoreGraphics
 import Testing
-@testable import Achroma
+@testable import AchromaUI
 
 struct TemperatureDiscGeometryTests {
     /// A disc 200 pt across, so its center is (100, 100) and the knob's center travels from y 10 to y 190.

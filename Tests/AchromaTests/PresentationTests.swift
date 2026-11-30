@@ -1,7 +1,7 @@
 import BulbKit
 import Foundation
 import Testing
-@testable import Achroma
+@testable import AchromaUI
 
 /// All lights selected, with members in every mix of connections.
 struct GroupPresentationTests {

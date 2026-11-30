@@ -2,20 +2,20 @@ import AppKit
 import BulbKit
 import SwiftUI
 
-struct AchromaApp: App {
+package struct AchromaApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var store: LightStore
     @State private var presence: Presence
     private let scenes: [LightScene]
 
-    init() {
+    package init() {
         let store = Launch.makeStore()
         _store = State(initialValue: store)
         _presence = State(initialValue: Presence(setInUse: store.setInUse, setDiscovering: store.setDiscovering))
         scenes = SceneStorage(defaults: Launch.defaults).load()
     }
 
-    var body: some Scene {
+    package var body: some Scene {
         Window("Achroma", id: "main") {
             MainWindow(scenes: scenes)
                 .environment(store)

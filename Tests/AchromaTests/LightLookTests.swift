@@ -1,7 +1,7 @@
 import BulbKit
 import Foundation
 import Testing
-@testable import Achroma
+@testable import AchromaUI
 
 struct LightLookTests {
     let red = RGB(r: 1, g: 0, b: 0), yellow = RGB(r: 1, g: 1, b: 0), green = RGB(r: 0, g: 1, b: 0)
