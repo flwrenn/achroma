@@ -74,11 +74,11 @@ public enum ColorMath {
     public static func xy(_ point: HueSaturation) -> (x: Double, y: Double) {
         let rgb = point.rgb
         let (r, g, b) = (linear(rgb.r), linear(rgb.g), linear(rgb.b))
-        let X = 0.4124 * r + 0.3576 * g + 0.1805 * b
-        let Y = 0.2126 * r + 0.7152 * g + 0.0722 * b
-        let Z = 0.0193 * r + 0.1192 * g + 0.9505 * b
-        let sum = X + Y + Z
-        return clampedToGamut(x: X / sum, y: Y / sum)
+        let tristimulusX = 0.4124 * r + 0.3576 * g + 0.1805 * b
+        let tristimulusY = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        let tristimulusZ = 0.0193 * r + 0.1192 * g + 0.9505 * b
+        let sum = tristimulusX + tristimulusY + tristimulusZ
+        return clampedToGamut(x: tristimulusX / sum, y: tristimulusY / sum)
     }
 
     public static func hueSaturation(x: Double, y: Double) -> HueSaturation {
@@ -88,11 +88,11 @@ public enum ColorMath {
     /// The brightest display color with this chromaticity. Out-of-sRGB channels clip to 0.
     public static func rgb(x: Double, y: Double) -> RGB {
         let y = max(y, 1e-6)
-        let X = x / y
-        let Z = (1 - x - y) / y
-        let r = max(0, 3.2406 * X - 1.5372 - 0.4986 * Z)
-        let g = max(0, -0.9689 * X + 1.8758 + 0.0415 * Z)
-        let b = max(0, 0.0557 * X - 0.2040 + 1.0570 * Z)
+        let tristimulusX = x / y
+        let tristimulusZ = (1 - x - y) / y
+        let r = max(0, 3.2406 * tristimulusX - 1.5372 - 0.4986 * tristimulusZ)
+        let g = max(0, -0.9689 * tristimulusX + 1.8758 + 0.0415 * tristimulusZ)
+        let b = max(0, 0.0557 * tristimulusX - 0.2040 + 1.0570 * tristimulusZ)
         let peak = max(r, g, b, 1e-6)
         return RGB(r: gamma(r / peak), g: gamma(g / peak), b: gamma(b / peak))
     }
