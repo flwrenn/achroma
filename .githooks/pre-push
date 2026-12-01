@@ -1,3 +1,29 @@
 #!/bin/sh
-# Runs the full check before anything leaves the machine. CI runs the same script.
-exec "$(git rev-parse --show-toplevel)/scripts/check.sh"
+set -eu
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+unset $(git rev-parse --local-env-vars)
+
+check_tip() (
+	tip=$1
+	range=$2
+	scratch=$(mktemp -d)
+	trap 'rm -rf "$scratch"' EXIT
+	trap 'exit 1' HUP INT TERM
+	git clone --quiet --shared --no-checkout "$root" "$scratch/repo"
+	git -C "$scratch/repo" checkout --quiet --detach "$tip"
+	CHECK_RANGE="$range" "$scratch/repo/scripts/check.sh" </dev/null
+)
+
+while read -r local_ref tip remote_ref previous; do
+	case $remote_ref in refs/heads/*) ;; *) continue ;; esac
+	[ "$local_ref" != '(delete)' ] || continue
+	if [ "$remote_ref" = refs/heads/main ]; then
+		base=$previous
+	else
+		base=$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')
+	fi
+	echo "Checking $remote_ref at $tip"
+	check_tip "$tip" "$base..$tip"
+done

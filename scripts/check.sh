@@ -2,6 +2,7 @@
 # Runs the checks CI runs. With no argument, runs all of them.
 #   scripts/check.sh lint   toolchain, formatting, commit messages
 #   scripts/check.sh test   build and test
+#   scripts/check.sh bundle build the release app bundle
 # Commit messages are checked over $CHECK_RANGE, default origin/main..HEAD. Set it empty to skip.
 set -eu
 
@@ -37,12 +38,19 @@ test_() {
 	swift test --skip-build
 }
 
+bundle() {
+	step "Release bundle"
+	scripts/bundle.sh
+}
+
 case ${1-all} in
 lint) lint ;;
 test) test_ ;;
+bundle) bundle ;;
 all)
 	lint
 	test_
+	bundle
 	;;
-*) echo "usage: scripts/check.sh [lint|test]" >&2 && exit 2 ;;
+*) echo "usage: scripts/check.sh [lint|test|bundle]" >&2 && exit 2 ;;
 esac
