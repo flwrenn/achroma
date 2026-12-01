@@ -32,11 +32,13 @@ if [ "${1-}" = --file ]; then
 	check "commit message" "$subject" "$(printf '%s\n' "$lines" | sed -n 2p)"
 else
 	range=${1:?usage: commit-lint.sh --file <message-file> | <revision-range>}
-	for sha in $(git rev-list --merges "$range"); do
+	merges=$(git rev-list --merges "$range" --)
+	commits=$(git rev-list --no-merges "$range" --)
+	for sha in $merges; do
 		echo "$(git log -1 --format='%h %s' "$sha"): merge commits do not land; rebase onto main instead" >&2
 		failed=1
 	done
-	for sha in $(git rev-list --no-merges "$range"); do
+	for sha in $commits; do
 		check "$(git rev-parse --short "$sha")" "$(git log -1 --format=%s "$sha")" "$(git log -1 --format=%B "$sha" | sed -n 2p)"
 	done
 fi

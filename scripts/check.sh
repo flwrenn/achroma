@@ -40,6 +40,9 @@ test_() {
 case ${1-all} in
 lint) lint ;;
 test) test_ ;;
-all) lint && test_ ;;
+all)
+	lint
+	test_
+	;;
 *) echo "usage: scripts/check.sh [lint|test]" >&2 && exit 2 ;;
 esac

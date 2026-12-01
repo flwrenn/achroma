@@ -8,7 +8,7 @@ cd "$root"
 
 swift build -c release --product Achroma
 # The deployment target lives in Package.swift; the bundle states the same minimum.
-minimum=$(sed -n 's/.*\.macOS(\.v\([0-9][0-9]*\)).*/\1.0/p' Package.swift)
+minimum=$(swift package dump-package | plutil -extract platforms.0.version raw -)
 bin=$(swift build -c release --product Achroma --show-bin-path)/Achroma
 
 app=dist/Achroma.app
