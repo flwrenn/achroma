@@ -7,7 +7,7 @@ Achroma controls Philips Hue Bluetooth bulbs from macOS, one or several. This do
 A Swift package, no Xcode project.
 
 ```
-Package.swift                 swift-tools 6.0, platform macOS 14
+Package.swift                 Swift tools 6.4, deployment target macOS 27
 Sources/BulbKit/              library: protocol, Bluetooth link, state store
   Model/
     LightState.swift          Brightness, Mireds, LightColor, Effect, LightState, LightPatch
@@ -343,7 +343,7 @@ An earlier version put every target on the stage as a row of small orbs around t
 Two launch modes exist for working on the interface without bulbs. Neither touches Bluetooth or the app's real settings.
 
 - `swift run Achroma --simulate [n]` runs the interface on `SimulatedLink` with n remembered lights (3 by default) and two more nearby to add.
-- `swift run Achroma --snapshot <dir>` draws the window and the panel into PNG files for a set of scenarios and exits. No window is shown. Use it to review a layout change, and compare `window-1-light.png` and `panel-1-light.png` before and after to see that one light still looks the same.
+- `swift run Achroma --snapshot <dir>` draws the window and panel into PNG files and exits without showing a window. Render the base and head with the same display settings. The panel images and `window-3-lights-unreachable.png` matched byte for byte in the layout refactor. The other windows contain animated effect dots, so they can differ even between two runs of the same binary.
 
 ## Open at login
 
@@ -353,9 +353,9 @@ Two launch modes exist for working on the interface without bulbs. Neither touch
 
 macOS launches a login item with an `oapp` Apple event whose `keyAEPropData` is `keyAELaunchedAsLogInItem`. The event is current in `applicationDidFinishLaunching` and not earlier: in `applicationWillFinishLaunching` there is no current event yet. When it carries that mark, `AppDelegate` closes the main window and the app stays in the menu bar. `Presence` starts as not in use, so the store goes to `.idle` when Bluetooth comes up and does not connect until the panel or the window opens.
 
-The app has to do this itself because of how it is built. `swift build` stamps the binary with its deployment target as the SDK version (`otool -l` shows `sdk 14.0`), although the macOS 27.2 SDK compiled it. SwiftUI skips the window on a login launch only for a binary stamped with a newer SDK. Measured with one source file built twice: stamped `sdk 27.2` it opened no window on a login launch, stamped `sdk 14.0` it opened one.
+The macOS 27 bundle reports `minos 27.0` and `sdk 27.0` in `xcrun vtool -show-build`. With three simulated bulbs, a normal launch showed one main window and a launch with the login-item event showed none. This checks the event path without registering a login item or logging out.
 
-By `applicationDidFinishLaunching` SwiftUI has already ordered the window in, but nothing has been drawn. How the window is closed decides whether the user sees it. Each row was measured by polling the window server about every 7 ms:
+The explicit close dates from the macOS 14 deployment target. A test binary stamped `sdk 14.0` opened a window on a login launch; the same source stamped `sdk 27.2` did not. On the old build, how the window was closed determined whether it appeared. Each row was measured by polling the window server about every 7 ms:
 
 | Close | Time on screen |
 |---|---|
@@ -364,9 +364,9 @@ By `applicationDidFinishLaunching` SwiftUI has already ordered the window in, bu
 | `animationBehavior = .none`, then `close()` | never listed |
 | close from `NSWindow.didBecomeKeyNotification` | stays open, SwiftUI shows it again |
 
-The same SDK stamp has a second effect. Opening the app again while it runs with its window closed (a Dock click, or a launcher such as Raycast) sends a reopen event, and SwiftUI does not bring a closed `Window` back for it. After a login start that would make the launcher do nothing, so `applicationShouldHandleReopen` shows the main window when it is closed. It does not go by AppKit's `hasVisibleWindows`, because an open Settings window counts as one. The panel's "Open Achroma" uses `openWindow` and works either way.
+Opening the app again while it runs sends a reopen event. On the old build, SwiftUI did not bring a closed `Window` back. `applicationShouldHandleReopen` shows the main window when it is closed. It does not go by AppKit's `hasVisibleWindows`, because an open Settings window counts as one. The panel's "Open Achroma" uses `openWindow`.
 
-`scripts/launch-as-login-item.swift` launches a bundle with the login item's Apple event, so this can be checked without logging out: `swift scripts/launch-as-login-item.swift dist/Achroma.app`. Everything above was measured with that script. A real logout and login has not been run yet, so it is not yet measured that macOS sends this event for an `SMAppService.mainApp` item. If it did not, a login start would open the window as a normal launch does.
+With Achroma quit, run `swift scripts/launch-as-login-item.swift dist/Achroma.app` to send the login-item event to the bundle. This checks how the app handles the event without logging out. A real logout and login has not been tested.
 
 ### The login item
 

@@ -12,14 +12,15 @@ Early development. Tested against one LCA012 (Hue White and Color Ambiance) bulb
 
 ## Build and run
 
-Requires macOS 14 or later and the Swift 6 toolchain (Xcode 16 or the matching command line tools).
+Build from source on macOS 27 with the Xcode version in [.xcode-version](.xcode-version). The package uses Swift tools 6.4.
 
 ```sh
 scripts/install.sh   # builds the app and installs it to ~/Applications (Spotlight, Raycast, Launchpad)
 scripts/run.sh       # builds dist/Achroma.app and opens it
 scripts/bundle.sh    # builds dist/Achroma.app only, icon included
-swift test           # codec, store, color math, and temperature disc tests
 ```
+
+To try the interface without bulbs, run `swift run Achroma --simulate 3`. For development, run `scripts/setup.sh` once per clone and `scripts/check.sh` before pushing. [AGENTS.md](AGENTS.md) describes the checks and review workflow.
 
 Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. Each rebuild changes that signature, so macOS re-checks Bluetooth access on the next launch, and the window shows "Waiting for Bluetooth access" until it does. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.
 

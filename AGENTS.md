@@ -13,15 +13,15 @@ Run `scripts/setup.sh` once per clone. It turns on the git hooks in `.githooks/`
 
 | command | what it does |
 |---|---|
-| `scripts/check.sh` | everything CI runs: toolchain, format lint, commit lint, build, test |
-| `scripts/check.sh lint` or `test` | one half of it |
+| `scripts/check.sh` | checks the toolchain, formatting, and commit messages, runs the tests, and builds the release bundle |
+| `scripts/check.sh lint`, `test`, or `bundle` | runs one CI job locally |
 | `scripts/format.sh` | rewrites every Swift file with `swift format` |
 | `scripts/run.sh` | builds `dist/Achroma.app` and opens it |
 | `scripts/bundle.sh` | builds `dist/Achroma.app` only |
 | `scripts/install.sh` | builds and installs to `~/Applications` |
 | `dist/Achroma.app/Contents/MacOS/Achroma --simulate [n]` | the real interface on `n` simulated bulbs (default 3), with its own settings |
 | `dist/Achroma.app/Contents/MacOS/Achroma --snapshot <dir>` | renders the window and the panel to PNG files offscreen |
-| `swift run achroma-cli` | drives a bulb from the terminal |
+| `swift run achroma-cli scan` | lists bulbs advertising the Hue service for five seconds |
 
 Run the app from a bundle. macOS gives Bluetooth only to a bundle whose `Info.plist` says why, so `swift run Achroma` cannot reach a bulb.
 
@@ -39,7 +39,7 @@ Sources/AchromaUI/      the app's views and the presentation they draw from
   Panel/                the menu bar panel
   Controls/             reusable controls: orb, drag tracks, pickers, lists, buttons
   Presentation/         pure values the views draw: looks, descriptions, layout
-  Theme.swift           colors and type, nothing else
+  Theme.swift           shared colors, layout dimensions, and animation timing
 Sources/Achroma/        the @main entry point only
 Sources/achroma-cli/    the terminal client
 Tests/                  mirrors Sources/, one test target per library
@@ -49,11 +49,11 @@ A new file goes in the folder its main type belongs to. Make a new folder only w
 
 ## Code rules
 
-- **One owner per piece of state.** A `Light` owns its bulb's state and write queue. `LightStore` owns Bluetooth, the list of lights, and the selection. Views read the store and `DisplayedLight` and call store intents. Nothing outside BulbKit touches a link or CoreBluetooth.
+- **One owner per piece of state.** A `Light` owns its bulb's state and write queue. `LightStore` owns the list of lights and the selection. The app creates the store with a real or simulated link at launch. Views send intents through the store or light target.
 - **`HueCodec` stays pure.** Bytes in, values out, no I/O and no state. Unknown tags are skipped, never fatal.
 - **Units convert in one place.** Percent only in `Brightness`, kelvin only in `Mireds`.
 - **Presentation is plain values.** Put decisions a view makes in `Presentation/` as values with tests, and keep the view a thin drawing of them.
-- **Access.** BulbKit's library API is `public`. Everything shared between `AchromaUI` and its tests or the executable is `package`, not `public`.
+- **Access.** BulbKit's library API is `public`. Use `package` for `AchromaUI` declarations the executable calls. UI tests use `@testable import AchromaUI`.
 - **Swift 6 strict concurrency.** Don't silence it. Any `@unchecked Sendable` or `nonisolated(unsafe)` needs a comment saying why it is safe.
 - **Comments say why.** Say what the code can't: a measurement, a platform quirk, a rejected alternative. Don't narrate what the next line does.
 
@@ -76,8 +76,9 @@ The body says why, wrapped at 72 columns.
 
 - Types: `feat fix test docs refactor perf style build ci chore`.
 - Scopes, optional: `app`, `BulbKit`, `cli`, `scripts`.
-- Each commit builds and passes the tests on its own. Keep a move and an edit in separate commits.
+- Keep each commit buildable. A regression test may be red in its own commit; the fix and PR head must be green. Keep a move and an edit in separate commits.
 - Sign every commit. `main` rejects unsigned commits.
+- Before a push, the hook runs the full check in a clean checkout of each outgoing branch tip. Unstaged changes cannot repair a broken commit there.
 
 ## Branches and pull requests
 
