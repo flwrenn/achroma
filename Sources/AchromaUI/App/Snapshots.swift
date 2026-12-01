@@ -26,7 +26,9 @@ package enum Snapshots {
         Scenario(name: "window-3-lights-closed", surface: .window, lights: 3),
         Scenario(name: "window-6-lights-all", surface: .window, lights: 6, allLights: true, lightsSidebar: true),
         Scenario(name: "window-3-lights-add", surface: .window, lights: 3, lightsSidebar: true, addingLight: true),
-        Scenario(name: "window-3-lights-unreachable", surface: .window, lights: 3, lightsSidebar: true, lightOutOfRange: true),
+        Scenario(
+            name: "window-3-lights-unreachable", surface: .window, lights: 3, lightsSidebar: true, lightOutOfRange: true
+        ),
         Scenario(name: "panel-1-light", surface: .panel, lights: 1),
         Scenario(name: "panel-3-lights-all", surface: .panel, lights: 3, allLights: true),
         Scenario(name: "panel-3-lights-one", surface: .panel, lights: 3),
@@ -82,7 +84,9 @@ package enum Snapshots {
             Launch.defaults.set(scenario.lightsSidebar, forKey: "lightsSidebarOpen")
             let content = MainWindow(scenes: scenes).environment(store).environment(presence)
             let width = 680 + (scenario.lightsSidebar ? Sidebar.lights.width : 0)
-            return try picture(of: content, size: CGSize(width: width, height: 620), style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])
+            return try picture(
+                of: content, size: CGSize(width: width, height: 620),
+                style: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])
         case .panel:
             let content = MenuPanel(scenes: scenes).environment(store).environment(presence)
             return try picture(of: content, size: nil, style: [.borderless])
@@ -92,7 +96,9 @@ package enum Snapshots {
     /// Hosts the view in a window that stays off screen and draws it into a bitmap. `nil` size fits the content.
     private static func picture(of content: some View, size: CGSize?, style: NSWindow.StyleMask) throws -> Data {
         let host = NSHostingView(rootView: content.transaction { $0.disablesAnimations = true })
-        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size ?? host.fittingSize), styleMask: style, backing: .buffered, defer: false)
+        let window = NSWindow(
+            contentRect: CGRect(origin: .zero, size: size ?? host.fittingSize), styleMask: style, backing: .buffered,
+            defer: false)
         window.title = "Achroma"
         window.toolbarStyle = .unified
         window.appearance = NSAppearance(named: .darkAqua)
@@ -104,13 +110,18 @@ package enum Snapshots {
         let view = host.superview ?? host
         view.layoutSubtreeIfNeeded()
         let bounds = view.bounds
-        guard let bitmap = NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
-            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
-        ) else { throw Failure(description: "no bitmap of \(bounds.size)") }
+        guard
+            let bitmap = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * scale), pixelsHigh: Int(bounds.height * scale),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                bytesPerRow: 0, bitsPerPixel: 0
+            )
+        else { throw Failure(description: "no bitmap of \(bounds.size)") }
         bitmap.size = bounds.size
         view.cacheDisplay(in: bounds, to: bitmap)
-        guard let png = bitmap.representation(using: .png, properties: [:]) else { throw Failure(description: "no PNG") }
+        guard let png = bitmap.representation(using: .png, properties: [:]) else {
+            throw Failure(description: "no PNG")
+        }
         return png
     }
 

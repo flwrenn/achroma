@@ -63,7 +63,9 @@ struct Presentation {
     @MainActor
     init(store: LightStore, adding: Bool = false) {
         let target = store.target.map { target in
-            Target(id: target.id, members: target.lights.map { Member(name: $0.name, connection: $0.connection) }, displayed: target.displayed)
+            Target(
+                id: target.id, members: target.lights.map { Member(name: $0.name, connection: $0.connection) },
+                displayed: target.displayed)
         }
         self.init(bluetooth: store.bluetooth, target: target, adding: adding)
     }
@@ -107,7 +109,9 @@ struct Presentation {
                 }
                 isQuiet = light.connection == .connected || light.connection == .idle
             } else {
-                let names: ([Member]) -> String = { ListFormatter.localizedString(byJoining: $0.map { $0.name ?? "a light" }) }
+                let names: ([Member]) -> String = {
+                    ListFormatter.localizedString(byJoining: $0.map { $0.name ?? "a light" })
+                }
                 let connected = members.count { $0.connection == .connected }
                 let unreachable = members.filter { $0.connection == .unreachable }
                 let unpaired = members.filter { $0.connection == .needsPairing }
@@ -127,7 +131,8 @@ struct Presentation {
                 if !unreachable.isEmpty {
                     alert = Self.unreachableText(names(unreachable))
                 } else if !unpaired.isEmpty {
-                    pairingHint = unpaired.count == 1
+                    pairingHint =
+                        unpaired.count == 1
                         ? "\(names(unpaired)) isn't paired. Choose it to pair it."
                         : "\(names(unpaired)) aren't paired. Choose one to pair it."
                 }

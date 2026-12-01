@@ -72,20 +72,27 @@ struct MainWindow: View {
             .background(Theme.base.ignoresSafeArea())
         }
         // A sidebar's width joins the minimum only once it has finished opening, so the animation is never clamped.
-        .frame(minWidth: Theme.mainMinWidth + width(of: Sidebar.allCases.filter { isOpen($0) && animating != $0 }), idealWidth: 680, minHeight: 600, idealHeight: 620)
+        .frame(
+            minWidth: Theme.mainMinWidth + width(of: Sidebar.allCases.filter { isOpen($0) && animating != $0 }),
+            idealWidth: 680, minHeight: 600, idealHeight: 620
+        )
         .foregroundStyle(Theme.text)
         .fontDesign(.rounded)
         .preferredColorScheme(.dark)
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Button { toggle(.lights) } label: {
+                Button {
+                    toggle(.lights)
+                } label: {
                     Image(systemName: "sidebar.left")
                 }
                 .help(lightsOpen ? "Hide lights" : "Show lights")
                 .accessibilityLabel("Lights")
             }
             ToolbarItem(placement: .primaryAction) {
-                Button { toggle(.scenes) } label: {
+                Button {
+                    toggle(.scenes)
+                } label: {
                     Image(systemName: "sidebar.right")
                 }
                 .help(scenesOpen ? "Hide scenes and effects" : "Show scenes and effects")
@@ -97,7 +104,9 @@ struct MainWindow: View {
         .onAppear { if let color = store.target?.displayed?.color { mode = LightMode(color) } }
         .onAppear {
             // Until the user has opened or closed it, the lights sidebar shows once there is a second light to reach.
-            if Launch.defaults.object(forKey: "lightsSidebarOpen") == nil, Sidebar.lightsOpenUnasked(lights: store.lights.count) {
+            if Launch.defaults.object(forKey: "lightsSidebarOpen") == nil,
+                Sidebar.lightsOpenUnasked(lights: store.lights.count)
+            {
                 lightsOpen = true
             }
         }
@@ -166,13 +175,17 @@ struct MainWindow: View {
                 ZStack {
                     switch mode {
                     case .color:
-                        ColorWheel(point: state.color.hueSaturation, showsKnob: state.effect == nil) { store.target?.adjustColor(.color($0)) }
-                            .frame(width: 208, height: 208)
-                            .transition(.modeSwap(reduceMotion: reduceMotion))
+                        ColorWheel(point: state.color.hueSaturation, showsKnob: state.effect == nil) {
+                            store.target?.adjustColor(.color($0))
+                        }
+                        .frame(width: 208, height: 208)
+                        .transition(.modeSwap(reduceMotion: reduceMotion))
                     case .white:
-                        TemperatureDisc(state: state, lateral: $temperatureKnobLateral) { store.target?.adjustColor($0) }
-                            .frame(width: 208, height: 208)
-                            .transition(.modeSwap(reduceMotion: reduceMotion))
+                        TemperatureDisc(state: state, lateral: $temperatureKnobLateral) {
+                            store.target?.adjustColor($0)
+                        }
+                        .frame(width: 208, height: 208)
+                        .transition(.modeSwap(reduceMotion: reduceMotion))
                     }
                 }
                 .frame(height: 208)
@@ -183,7 +196,9 @@ struct MainWindow: View {
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(Theme.secondary)
                         .accessibilityHidden(true)
-                    BrightnessPill(brightness: state.brightness, look: look, height: 44) { store.target?.adjustBrightness($0) }
+                    BrightnessPill(brightness: state.brightness, look: look, height: 44) {
+                        store.target?.adjustBrightness($0)
+                    }
                     Text(Describe.percent(state.brightness))
                         .font(.system(size: 15, weight: .medium))
                         .monospacedDigit()
@@ -204,9 +219,13 @@ struct MainWindow: View {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle("Scenes").padding(.bottom, 6)
                 if let state {
-                    SceneList(scenes: scenes, compact: false, isShown: { store.target?.shows($0) ?? false }) { store.target?.apply($0) }
+                    SceneList(scenes: scenes, compact: false, isShown: { store.target?.shows($0) ?? false }) {
+                        store.target?.apply($0)
+                    }
                     SectionTitle("Effects").padding(.top, 24).padding(.bottom, 6)
-                    EffectsSection(state: state, compact: false, toggle: { store.target?.toggleEffect($0) }, setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
+                    EffectsSection(
+                        state: state, compact: false, toggle: { store.target?.toggleEffect($0) },
+                        setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
                 } else {
                     Text("Scenes and effects appear once a light is connected.")
                         .font(.system(size: 13))

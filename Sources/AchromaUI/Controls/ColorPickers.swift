@@ -18,11 +18,17 @@ struct ColorWheel: View {
             let radius = side / 2
             let angle = shown.hue * .pi / 180
             ZStack {
-                Circle().fill(AngularGradient(colors: Strips.hueStops, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
-                Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: radius))
+                Circle().fill(
+                    AngularGradient(
+                        colors: Strips.hueStops, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
+                Circle().fill(
+                    RadialGradient(
+                        colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: radius))
                 Circle().strokeBorder(.white.opacity(0.08), lineWidth: 1)
                 PickerKnob(color: Color(shown.rgb))
-                    .position(x: radius * (1 + shown.saturation * sin(angle)), y: radius * (1 - shown.saturation * cos(angle)))
+                    .position(
+                        x: radius * (1 + shown.saturation * sin(angle)), y: radius * (1 - shown.saturation * cos(angle))
+                    )
                     .opacity(showsKnob || dragging != nil ? 1 : 0)
             }
             .frame(width: side, height: side)
@@ -31,7 +37,8 @@ struct ColorWheel: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         let dx = Double(drag.location.x - radius), dy = Double(drag.location.y - radius)
-                        let picked = HueSaturation(hue: atan2(dx, -dy) * 180 / .pi, saturation: hypot(dx, dy) / Double(radius))
+                        let picked = HueSaturation(
+                            hue: atan2(dx, -dy) * 180 / .pi, saturation: hypot(dx, dy) / Double(radius))
                         dragging = picked
                         onChange(picked)
                     }
@@ -42,12 +49,13 @@ struct ColorWheel: View {
         .focusable()
         .focusEffectDisabled()
         .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
-            let (dh, ds): (Double, Double) = switch press.key {
-            case .leftArrow: (-5, 0)
-            case .rightArrow: (5, 0)
-            case .upArrow: (0, 0.05)
-            default: (0, -0.05)
-            }
+            let (dh, ds): (Double, Double) =
+                switch press.key {
+                case .leftArrow: (-5, 0)
+                case .rightArrow: (5, 0)
+                case .upArrow: (0, 0.05)
+                default: (0, -0.05)
+                }
             onChange(HueSaturation(hue: point.hue + dh, saturation: point.saturation + ds))
             return .handled
         }
@@ -130,7 +138,8 @@ struct TemperatureDisc: View {
     private static let fill: LinearGradient = {
         let colors = Strips.temperatureStops
         let stops = colors.enumerated().map { index, color in
-            Gradient.Stop(color: color, location: poleBand + (1 - 2 * poleBand) * Double(index) / Double(colors.count - 1))
+            Gradient.Stop(
+                color: color, location: poleBand + (1 - 2 * poleBand) * Double(index) / Double(colors.count - 1))
         }
         return LinearGradient(stops: stops, startPoint: .bottom, endPoint: .top)
     }()

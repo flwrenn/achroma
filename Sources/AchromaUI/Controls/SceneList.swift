@@ -31,7 +31,9 @@ struct SceneList: View {
             ForEach(Array(scenes.enumerated()), id: \.element.id) { index, scene in
                 if index > 0 { Theme.rowDivider.frame(height: 1) }
                 let shown = isShown(scene)
-                Button { apply(scene) } label: {
+                Button {
+                    apply(scene)
+                } label: {
                     HStack(spacing: 10) {
                         Text(scene.name)
                             .fontWeight(shown ? .semibold : .regular)
@@ -70,7 +72,9 @@ struct EffectsSection: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 0) {
                 ForEach(Effect.ordered, id: \.self) { effect in
                     let running = state.effect?.effect == effect
-                    Button { toggle(effect) } label: {
+                    Button {
+                        toggle(effect)
+                    } label: {
                         HStack(spacing: 8) {
                             EffectDot(effect: effect, speed: state.effect?.speed ?? Effect.defaultSpeed)
                             Text(effect.name)

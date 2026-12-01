@@ -24,7 +24,8 @@ configuration.appleEvent = event
 
 let finished = DispatchSemaphore(value: 0)
 nonisolated(unsafe) var failed = false
-NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: CommandLine.arguments[1]), configuration: configuration) { app, error in
+NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: CommandLine.arguments[1]), configuration: configuration) {
+    app, error in
     if let error {
         print("launch failed: \(error.localizedDescription)")
         failed = true

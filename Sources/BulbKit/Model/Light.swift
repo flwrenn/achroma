@@ -27,7 +27,9 @@ public final class Light: Identifiable {
     public private(set) var connection: Connection = .waitingForBluetooth {
         didSet {
             guard connection != oldValue else { return }
-            linkLog.notice("\(self.id, privacy: .public) connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)")
+            linkLog.notice(
+                "\(self.id, privacy: .public) connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)"
+            )
             if connection != .connected { reportedIsCurrent = false }
             // No report is coming, so a held toggle must not fire on some later connection.
             if !connection.awaitsReport { heldPowerToggle = false }
@@ -95,7 +97,9 @@ public final class Light: Identifiable {
     public func setBrightness(_ value: Brightness) { enqueue(LightPatch(brightness: value)) }
     /// The bulb ends a running effect on any color write (measured), so the stop is sent and displayed at once.
     public func setColor(_ color: LightColor) { enqueue(LightPatch(color: color, effect: .stop)) }
-    public func startEffect(_ effect: Effect, speed: UInt8) { enqueue(LightPatch(effect: .start(effect, speed: speed))) }
+    public func startEffect(_ effect: Effect, speed: UInt8) {
+        enqueue(LightPatch(effect: .start(effect, speed: speed)))
+    }
     public func stopEffect() { enqueue(LightPatch(effect: .stop)) }
     public func apply(_ scene: LightScene) { enqueue(scene.patch.lightPatch) }
 
@@ -134,7 +138,8 @@ public final class Light: Identifiable {
         // A power change makes the bulb report its fade as brightness, so the brightness it rests on is held as a
         // target. Only a current report says where it rests.
         if patch.isOn != nil, reportedIsCurrent, target.brightness == nil { target.brightness = reported?.brightness }
-        target = target.merged(with: LightPatch(isOn: patch.isOn, brightness: patch.brightness, color: patch.color, effect: patch.effect))
+        target = target.merged(
+            with: LightPatch(isOn: patch.isOn, brightness: patch.brightness, color: patch.color, effect: patch.effect))
         pending = pending.map { $0.merged(with: patch) } ?? patch
         flush()
     }

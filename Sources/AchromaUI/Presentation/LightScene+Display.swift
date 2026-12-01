@@ -4,11 +4,12 @@ import SwiftUI
 extension LightScene {
     /// The swatch color, dimmed toward black for a dim scene.
     var swatch: RGB {
-        let rgb: RGB = switch patch.look {
-        case let .color(color): color.rgb
-        case let .effect(running): running.effect.preview(at: 8)
-        case nil: LightLook.offRGB
-        }
+        let rgb: RGB =
+            switch patch.look {
+            case let .color(color): color.rgb
+            case let .effect(running): running.effect.preview(at: 8)
+            case nil: LightLook.offRGB
+            }
         return rgb.scaled(by: 0.45 + 0.55 * (patch.brightness?.percent ?? 100) / 100)
     }
 

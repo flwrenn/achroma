@@ -1,6 +1,7 @@
 import BulbKit
 import Foundation
 import Testing
+
 @testable import AchromaUI
 
 /// All lights selected, with members in every mix of connections.
@@ -41,7 +42,9 @@ struct GroupPresentationTests {
         #expect(shown.tone == .problem)
         #expect(shown.stage == .controls(state), "one light dropping took the controls away")
         #expect(shown.alert == "Can't reach Bedside. Close the Hue app on your phone and try again.")
-        #expect(all(.unreachable, .connected, .unreachable).alert == "Can't reach Desk lamp and Shelf. Close the Hue app on your phone and try again.")
+        #expect(
+            all(.unreachable, .connected, .unreachable).alert
+                == "Can't reach Desk lamp and Shelf. Close the Hue app on your phone and try again.")
     }
 
     @Test func aProblemOutweighsALightStillConnecting() {
@@ -55,7 +58,9 @@ struct GroupPresentationTests {
         #expect(shown.tone == .problem)
         #expect(shown.pairingHint == "Bedside isn't paired. Choose it to pair it.")
         #expect(shown.alert == nil, "offered Try again for a light that needs pairing, not reaching")
-        #expect(all(.needsPairing, .connected, .needsPairing).pairingHint == "Desk lamp and Shelf aren't paired. Choose one to pair it.")
+        #expect(
+            all(.needsPairing, .connected, .needsPairing).pairingHint
+                == "Desk lamp and Shelf aren't paired. Choose one to pair it.")
     }
 
     @Test func theAlertComesFirstAndThePairingLineWaitsForItToClear() {
@@ -82,13 +87,18 @@ struct GroupPresentationTests {
 
     @Test func onlyAMessageAboutTheTargetLeavesOtherLightsWorthOffering() {
         let aboutTarget: [Presentation.Message] = [.connecting, .needsPairing, .unreachable, .unpaired]
-        let aboutBluetooth: [Presentation.Message] = [.bluetoothOff, .unauthorized, .bluetoothStarting, .awaitingPermission]
+        let aboutBluetooth: [Presentation.Message] = [
+            .bluetoothOff, .unauthorized, .bluetoothStarting, .awaitingPermission,
+        ]
         #expect(aboutTarget.allSatisfy { $0.concernsTarget })
         #expect(!aboutBluetooth.contains { $0.concernsTarget })
     }
 
     @Test func bluetoothBeingOffComesBeforeTheLights() {
-        let members = [Presentation.Member(name: "Desk lamp", connection: .waitingForBluetooth), .init(name: "Shelf", connection: .waitingForBluetooth)]
+        let members = [
+            Presentation.Member(name: "Desk lamp", connection: .waitingForBluetooth),
+            .init(name: "Shelf", connection: .waitingForBluetooth),
+        ]
         let shown = Presentation(bluetooth: .off, target: .init(id: .all, members: members, displayed: state))
         #expect(shown.status == "Bluetooth is off")
         #expect(shown.tone == .problem)
@@ -112,7 +122,10 @@ struct LightPresentationTests {
     let state = LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!))
 
     func light(_ connection: Connection, displayed: LightState?, name: String? = "Desk lamp") -> Presentation {
-        Presentation(bluetooth: .on, target: .init(id: .light(BulbID(UUID())), members: [.init(name: name, connection: connection)], displayed: displayed))
+        Presentation(
+            bluetooth: .on,
+            target: .init(
+                id: .light(BulbID(UUID())), members: [.init(name: name, connection: connection)], displayed: displayed))
     }
 
     @Test func aConnectedLightIsLiveAndQuietUnderItsName() {
@@ -143,7 +156,8 @@ struct LightPresentationTests {
     }
 
     @Test func addingALightTakesTheStageOnceBluetoothIsOnAndKeepsTheHeader() {
-        let target = Presentation.Target(id: .light(BulbID(UUID())), members: [.init(name: "Desk lamp", connection: .connected)], displayed: state)
+        let target = Presentation.Target(
+            id: .light(BulbID(UUID())), members: [.init(name: "Desk lamp", connection: .connected)], displayed: state)
         let shown = Presentation(bluetooth: .on, target: target, adding: true)
         #expect(shown.stage == .add)
         #expect(shown.controlled == state, "the scenes sidebar lost the light behind the chooser")
@@ -151,7 +165,9 @@ struct LightPresentationTests {
         #expect(shown.status == "Connected over Bluetooth")
 
         #expect(Presentation(bluetooth: .off, target: target, adding: true).stage == .message(.bluetoothOff))
-        #expect(Presentation(bluetooth: .on, target: nil, adding: true).stage == .choose, "with no light yet there is nothing to go back to")
+        #expect(
+            Presentation(bluetooth: .on, target: nil, adding: true).stage == .choose,
+            "with no light yet there is nothing to go back to")
     }
 
     @Test func noLightAtAllAsksToChooseOne() {

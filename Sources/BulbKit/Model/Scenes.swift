@@ -69,11 +69,21 @@ public struct SceneStorage {
 
     public static var seeds: [LightScene] {
         [
-            LightScene(name: "Reading", patch: ScenePatch(brightness: Brightness(percent: 100), look: .color(.white(Mireds(kelvin: 4000))))),
-            LightScene(name: "Wind down", patch: ScenePatch(brightness: Brightness(percent: 40), look: .color(.white(Mireds(kelvin: 2200))))),
-            LightScene(name: "Focus", patch: ScenePatch(brightness: Brightness(percent: 100), look: .color(.white(Mireds(kelvin: 6500))))),
-            LightScene(name: "Night light", patch: ScenePatch(brightness: Brightness(percent: 5), look: .color(.white(Mireds(kelvin: 2000))))),
-            LightScene(name: "Candlelight", patch: ScenePatch(brightness: Brightness(percent: 50), look: .effect(RunningEffect(effect: .candle)))),
+            LightScene(
+                name: "Reading",
+                patch: ScenePatch(brightness: Brightness(percent: 100), look: .color(.white(Mireds(kelvin: 4000))))),
+            LightScene(
+                name: "Wind down",
+                patch: ScenePatch(brightness: Brightness(percent: 40), look: .color(.white(Mireds(kelvin: 2200))))),
+            LightScene(
+                name: "Focus",
+                patch: ScenePatch(brightness: Brightness(percent: 100), look: .color(.white(Mireds(kelvin: 6500))))),
+            LightScene(
+                name: "Night light",
+                patch: ScenePatch(brightness: Brightness(percent: 5), look: .color(.white(Mireds(kelvin: 2000))))),
+            LightScene(
+                name: "Candlelight",
+                patch: ScenePatch(brightness: Brightness(percent: 50), look: .effect(RunningEffect(effect: .candle)))),
         ]
     }
 }

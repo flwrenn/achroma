@@ -1,6 +1,7 @@
 import BulbKit
 import CoreGraphics
 import Testing
+
 @testable import AchromaUI
 
 struct TemperatureDiscGeometryTests {

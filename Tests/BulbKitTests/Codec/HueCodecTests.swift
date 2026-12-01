@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import BulbKit
 
 /// Fixtures captured from the real LCA012 bulb, listed in docs/architecture.md.
@@ -70,7 +71,8 @@ struct HueCodecTests {
     }
 
     @Test func decodesEveryFieldTheEncoderWrites() throws {
-        let patch = LightPatch(isOn: false, brightness: Brightness(raw: 48)!, color: .white(Mireds(250)!), transition: .milliseconds(400))
+        let patch = LightPatch(
+            isOn: false, brightness: Brightness(raw: 48)!, color: .white(Mireds(250)!), transition: .milliseconds(400))
         #expect(try HueCodec.decodePatch(HueCodec.encode(patch)) == patch)
 
         let start = LightPatch(effect: .start(.prism, speed: 200))
@@ -106,7 +108,9 @@ struct HueCodecTests {
     @Test func mergedPatchKeepsLaterValuePerField() {
         let early = LightPatch(isOn: true, brightness: Brightness(raw: 10)!, color: .white(Mireds(300)!))
         let later = LightPatch(brightness: Brightness(raw: 20)!, effect: .stop)
-        #expect(early.merged(with: later) == LightPatch(isOn: true, brightness: Brightness(raw: 20)!, color: .white(Mireds(300)!), effect: .stop))
+        #expect(
+            early.merged(with: later)
+                == LightPatch(isOn: true, brightness: Brightness(raw: 20)!, color: .white(Mireds(300)!), effect: .stop))
     }
 }
 

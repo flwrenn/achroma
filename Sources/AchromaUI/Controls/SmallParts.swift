@@ -10,7 +10,10 @@ struct HoverRow: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())
-            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Theme.segment : hovering || configuration.isPressed ? Theme.hover : .clear))
+            .background(
+                RoundedRectangle(cornerRadius: 8).fill(
+                    selected ? Theme.segment : hovering || configuration.isPressed ? Theme.hover : .clear)
+            )
             .onHover { hovering = $0 }
     }
 }
@@ -46,7 +49,9 @@ struct StatusLabel: View {
                 // into the same endless transaction, so the sidebar bounced for as long as the app ran.
                 ring.phaseAnimator([1.0, 0.25]) { content, opacity in
                     content.opacity(opacity)
-                } animation: { _ in .easeInOut(duration: 0.6) }
+                } animation: { _ in
+                    .easeInOut(duration: 0.6)
+                }
             }
         case .problem:
             Circle().fill(Theme.problem)

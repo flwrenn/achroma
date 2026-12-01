@@ -65,7 +65,8 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
             linkLog.notice("connect ignored: session with \(bulb, privacy: .public) already \(stage, privacy: .public)")
             return
         }
-        guard let peripheral = known[bulb.uuid] ?? central.retrievePeripherals(withIdentifiers: [bulb.uuid]).first else {
+        guard let peripheral = known[bulb.uuid] ?? central.retrievePeripherals(withIdentifiers: [bulb.uuid]).first
+        else {
             continuation.yield(.disconnected(bulb, .unreachable))
             return
         }
@@ -81,7 +82,9 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
         }
         Task { [weak self] in
             try? await Task.sleep(for: Self.connectTimeout)
-            guard let self, let session = self.sessions[bulb.uuid], session.token == token, case .connecting = session.stage else { return }
+            guard let self, let session = self.sessions[bulb.uuid], session.token == token,
+                case .connecting = session.stage
+            else { return }
             linkLog.notice("connect to \(bulb, privacy: .public) timed out")
             self.cancelling.remove(bulb.uuid)
             self.end(bulb.uuid, error: .unreachable)
@@ -99,7 +102,9 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
     }
 
     public func write(_ data: Data, to bulb: BulbID) async throws {
-        guard let session = sessions[bulb.uuid], case let .ready(characteristic) = session.stage else { throw LinkError.unreachable }
+        guard let session = sessions[bulb.uuid], case let .ready(characteristic) = session.stage else {
+            throw LinkError.unreachable
+        }
         guard session.pendingWrite == nil else { throw LinkError.other("a write is already in flight") }
         try await withCheckedThrowingContinuation { continuation in
             sessions[bulb.uuid]?.pendingWrite = continuation
@@ -108,7 +113,9 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
     }
 
     public func readState(of bulb: BulbID) async throws -> Data {
-        guard let session = sessions[bulb.uuid], case let .ready(characteristic) = session.stage else { throw LinkError.unreachable }
+        guard let session = sessions[bulb.uuid], case let .ready(characteristic) = session.stage else {
+            throw LinkError.unreachable
+        }
         guard session.pendingRead == nil else { throw LinkError.other("a read is already in flight") }
         return try await withCheckedThrowingContinuation { continuation in
             sessions[bulb.uuid]?.pendingRead = continuation
@@ -189,7 +196,8 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
             continuation.yield(.bluetooth(.on))
             for peripheral in central.retrieveConnectedPeripherals(withServices: [Self.hueService]) {
                 known[peripheral.identifier] = peripheral
-                continuation.yield(.discovered(BulbID(peripheral.identifier), name: peripheral.name ?? "Hue bulb", rssi: 0))
+                continuation.yield(
+                    .discovered(BulbID(peripheral.identifier), name: peripheral.name ?? "Hue bulb", rssi: 0))
             }
             applyScanning()
         case .poweredOff, .unsupported:
@@ -208,7 +216,10 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
         }
     }
 
-    public func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
+    public func centralManager(
+        _ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any],
+        rssi: NSNumber
+    ) {
         known[peripheral.identifier] = peripheral
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? "Hue bulb"
         continuation.yield(.discovered(BulbID(peripheral.identifier), name: name, rssi: rssi.intValue))
@@ -216,7 +227,8 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
 
     public func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard case .connecting? = session(of: peripheral)?.stage else {
-            linkLog.notice("didConnect \(peripheral.identifier, privacy: .public) ignored: no matching connecting session")
+            linkLog.notice(
+                "didConnect \(peripheral.identifier, privacy: .public) ignored: no matching connecting session")
             return
         }
         linkLog.notice("didConnect \(peripheral.identifier, privacy: .public); discovering services")
@@ -225,11 +237,15 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
         peripheral.discoverServices([Self.hueService])
     }
 
-    public func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?) {
+    public func centralManager(
+        _ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: (any Error)?
+    ) {
         fail(peripheral, error, fallback: .unreachable)
     }
 
-    public func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?) {
+    public func centralManager(
+        _ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: (any Error)?
+    ) {
         if cancelling.remove(peripheral.identifier) != nil {
             linkLog.notice("previous link to \(peripheral.identifier, privacy: .public) closed")
             if case .connecting? = session(of: peripheral)?.stage { central.connect(peripheral) }
@@ -241,7 +257,9 @@ extension CoreBluetoothLink: @preconcurrency CBCentralManagerDelegate {
 
 extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
-        linkLog.notice("didDiscoverServices \(peripheral.identifier, privacy: .public) error=\(String(describing: error), privacy: .public)")
+        linkLog.notice(
+            "didDiscoverServices \(peripheral.identifier, privacy: .public) error=\(String(describing: error), privacy: .public)"
+        )
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         guard let service = peripheral.services?.first(where: { $0.uuid == Self.hueService }) else {
             return fail(peripheral, nil, fallback: .other("bulb has no Hue service"))
@@ -249,8 +267,12 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
         peripheral.discoverCharacteristics([Self.stateCharacteristic], for: service)
     }
 
-    public func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?) {
-        linkLog.notice("didDiscoverCharacteristics \(peripheral.identifier, privacy: .public) error=\(String(describing: error), privacy: .public)")
+    public func peripheral(
+        _ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: (any Error)?
+    ) {
+        linkLog.notice(
+            "didDiscoverCharacteristics \(peripheral.identifier, privacy: .public) error=\(String(describing: error), privacy: .public)"
+        )
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         guard let characteristic = service.characteristics?.first(where: { $0.uuid == Self.stateCharacteristic }) else {
             return fail(peripheral, nil, fallback: .other("bulb has no 0007 characteristic"))
@@ -258,25 +280,39 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
         peripheral.setNotifyValue(true, for: characteristic)
     }
 
-    public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: (any Error)?) {
-        linkLog.notice("didUpdateNotificationState \(peripheral.identifier, privacy: .public) error=\(String(describing: error), privacy: .public)")
+    public func peripheral(
+        _ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: (any Error)?
+    ) {
+        linkLog.notice(
+            "didUpdateNotificationState \(peripheral.identifier, privacy: .public) error=\(String(describing: error), privacy: .public)"
+        )
         guard case .connecting? = session(of: peripheral)?.stage else { return }
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         sessions[peripheral.identifier]?.stage = .ready(characteristic)
         continuation.yield(.connected(BulbID(peripheral.identifier)))
     }
 
-    public func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?) {
+    public func peripheral(
+        _ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: (any Error)?
+    ) {
         guard let session = session(of: peripheral), case .ready = session.stage else { return }
         if let read = session.pendingRead {
             sessions[peripheral.identifier]?.pendingRead = nil
-            if let error { read.resume(throwing: Self.linkError(error)) } else { read.resume(returning: characteristic.value ?? Data()) }
+            if let error {
+                read.resume(throwing: Self.linkError(error))
+            } else {
+                read.resume(returning: characteristic.value ?? Data())
+            }
             return
         }
-        if error == nil, let value = characteristic.value { continuation.yield(.state(BulbID(peripheral.identifier), value)) }
+        if error == nil, let value = characteristic.value {
+            continuation.yield(.state(BulbID(peripheral.identifier), value))
+        }
     }
 
-    public func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?) {
+    public func peripheral(
+        _ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: (any Error)?
+    ) {
         guard let write = session(of: peripheral)?.pendingWrite else { return }
         sessions[peripheral.identifier]?.pendingWrite = nil
         if let error { write.resume(throwing: Self.linkError(error)) } else { write.resume() }

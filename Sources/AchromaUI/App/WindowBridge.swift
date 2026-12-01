@@ -31,8 +31,11 @@ struct WindowBridge: NSViewRepresentable {
                 report(false)
                 return
             }
-            center.addObserver(self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
-            center.addObserver(self, selector: #selector(willClose), name: NSWindow.willCloseNotification, object: window)
+            center.addObserver(
+                self, selector: #selector(occlusionChanged), name: NSWindow.didChangeOcclusionStateNotification,
+                object: window)
+            center.addObserver(
+                self, selector: #selector(willClose), name: NSWindow.willCloseNotification, object: window)
             // Configuring changes SwiftUI state, which must not happen inside this layout pass.
             Task { @MainActor [configure] in
                 configure(window)

@@ -30,14 +30,15 @@ public struct HueSaturation: Hashable, Sendable {
         let c = saturation
         let h = hue / 60
         let x = c * (1 - abs(h.truncatingRemainder(dividingBy: 2) - 1))
-        let (r, g, b): (Double, Double, Double) = switch h {
-        case ..<1: (c, x, 0)
-        case ..<2: (x, c, 0)
-        case ..<3: (0, c, x)
-        case ..<4: (0, x, c)
-        case ..<5: (x, 0, c)
-        default: (c, 0, x)
-        }
+        let (r, g, b): (Double, Double, Double) =
+            switch h {
+            case ..<1: (c, x, 0)
+            case ..<2: (x, c, 0)
+            case ..<3: (0, c, x)
+            case ..<4: (0, x, c)
+            case ..<5: (x, 0, c)
+            default: (c, 0, x)
+            }
         let m = 1 - c
         return RGB(r: r + m, g: g + m, b: b + m)
     }
@@ -51,11 +52,12 @@ public struct HueSaturation: Hashable, Sendable {
             self.init(hue: 0, saturation: 0)
             return
         }
-        let hue: Double = switch maxC {
-        case rgb.r: 60 * ((rgb.g - rgb.b) / delta)
-        case rgb.g: 60 * ((rgb.b - rgb.r) / delta + 2)
-        default: 60 * ((rgb.r - rgb.g) / delta + 4)
-        }
+        let hue: Double =
+            switch maxC {
+            case rgb.r: 60 * ((rgb.g - rgb.b) / delta)
+            case rgb.g: 60 * ((rgb.b - rgb.r) / delta + 2)
+            default: 60 * ((rgb.r - rgb.g) / delta + 4)
+            }
         self.init(hue: hue, saturation: delta / maxC)
     }
 }
@@ -124,7 +126,9 @@ public enum ColorMath {
     private typealias Point = (x: Double, y: Double)
 
     private static func isInside(_ p: Point, _ a: Point, _ b: Point, _ c: Point) -> Bool {
-        func side(_ p: Point, _ a: Point, _ b: Point) -> Double { (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y) }
+        func side(_ p: Point, _ a: Point, _ b: Point) -> Double {
+            (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y)
+        }
         let d1 = side(p, a, b), d2 = side(p, b, c), d3 = side(p, c, a)
         let negative = d1 < 0 || d2 < 0 || d3 < 0
         let positive = d1 > 0 || d2 > 0 || d3 > 0
@@ -141,7 +145,9 @@ public enum ColorMath {
     private static func distance(_ a: Point, _ b: Point) -> Double { hypot(a.x - b.x, a.y - b.y) }
 
     private static func linear(_ c: Double) -> Double { c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4) }
-    private static func gamma(_ c: Double) -> Double { min(1, c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055) }
+    private static func gamma(_ c: Double) -> Double {
+        min(1, c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055)
+    }
 }
 
 extension LightColor {

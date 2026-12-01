@@ -60,15 +60,19 @@ enum Simulation {
     private static let states = [
         LightState(isOn: true, brightness: Brightness(percent: 49), color: .white(Mireds(kelvin: 3472))),
         LightState(isOn: false, brightness: Brightness(percent: 25), color: .white(Mireds(kelvin: 2200))),
-        LightState(isOn: true, brightness: Brightness(percent: 60), color: .color(HueSaturation(hue: 262, saturation: 0.78))),
-        LightState(isOn: true, brightness: Brightness(percent: 80), color: .color(HueSaturation(hue: 168, saturation: 0.7))),
-        LightState(isOn: true, brightness: Brightness(percent: 35), color: .color(HueSaturation(hue: 338, saturation: 0.65))),
+        LightState(
+            isOn: true, brightness: Brightness(percent: 60), color: .color(HueSaturation(hue: 262, saturation: 0.78))),
+        LightState(
+            isOn: true, brightness: Brightness(percent: 80), color: .color(HueSaturation(hue: 168, saturation: 0.7))),
+        LightState(
+            isOn: true, brightness: Brightness(percent: 35), color: .color(HueSaturation(hue: 338, saturation: 0.65))),
         LightState(isOn: true, brightness: Brightness(percent: 100), color: .white(Mireds(kelvin: 6500))),
     ]
 
     static func lights(_ count: Int) -> [SimulatedLink.Bulb] {
         (0..<count).map { index in
-            SimulatedLink.Bulb(name: index < names.count ? names[index] : "Light \(index + 1)", state: states[index % states.count])
+            SimulatedLink.Bulb(
+                name: index < names.count ? names[index] : "Light \(index + 1)", state: states[index % states.count])
         }
     }
 
@@ -81,9 +85,12 @@ enum Simulation {
     }
 
     /// A store that remembers `count` simulated lights, with the first one selected.
-    static func store(lights count: Int, defaults: UserDefaults?, connectDelay: Duration = .milliseconds(400)) -> LightStore {
+    static func store(lights count: Int, defaults: UserDefaults?, connectDelay: Duration = .milliseconds(400))
+        -> LightStore
+    {
         let lights = lights(count)
-        let store = LightStore(link: SimulatedLink(bulbs: lights + nearby, connectDelay: connectDelay), defaults: defaults)
+        let store = LightStore(
+            link: SimulatedLink(bulbs: lights + nearby, connectDelay: connectDelay), defaults: defaults)
         for bulb in lights { store.add(bulb.id) }
         if let first = lights.first { store.select(.light(first.id)) }
         return store

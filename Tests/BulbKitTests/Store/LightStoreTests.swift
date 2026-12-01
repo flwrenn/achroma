@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import BulbKit
 
 @MainActor
@@ -127,7 +128,8 @@ struct LightStoreTests {
     @Test func connectsAndReadsState() {
         #expect(link.connects == [bulb])
         #expect(light.connection == .connected)
-        #expect(light.displayed == LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!)))
+        #expect(
+            light.displayed == LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!)))
     }
 
     @Test func intentsDuringAWriteCoalesceIntoOneFollowUp() async {
@@ -312,7 +314,9 @@ struct LightStoreTests {
         link.send(.bluetooth(.off))
         await eventually { store.bluetooth == .off }
         for _ in 0..<50 { await Task.yield() }
-        #expect(light.connection == .waitingForBluetooth, "the link's refusal of a reconnect that raced the power-off read as unreachable")
+        #expect(
+            light.connection == .waitingForBluetooth,
+            "the link's refusal of a reconnect that raced the power-off read as unreachable")
 
         link.send(.bluetooth(.on))
         await eventually { light.connection == .connecting }

@@ -45,12 +45,16 @@ func parse(_ arguments: [String]) throws -> Invocation {
     var args = arguments
     var bulb: BulbID?
     if let flag = args.firstIndex(of: "--id") {
-        guard flag + 1 < args.count, let uuid = UUID(uuidString: args[flag + 1]) else { throw CLIError("--id needs a bulb UUID") }
+        guard flag + 1 < args.count, let uuid = UUID(uuidString: args[flag + 1]) else {
+            throw CLIError("--id needs a bulb UUID")
+        }
         bulb = BulbID(uuid)
         args.removeSubrange(flag...(flag + 1))
     }
     func number(_ text: String, in range: ClosedRange<Double>, _ what: String) throws -> Double {
-        guard let value = Double(text), range.contains(value) else { throw CLIError("\(what) must be between \(range.lowerBound) and \(range.upperBound)") }
+        guard let value = Double(text), range.contains(value) else {
+            throw CLIError("\(what) must be between \(range.lowerBound) and \(range.upperBound)")
+        }
         return value
     }
     let command: Command
@@ -68,7 +72,9 @@ func parse(_ arguments: [String]) throws -> Invocation {
     case "effect" where args.count == 2 && args[1] == "stop":
         command = .stopEffect
     case "effect" where (2...3).contains(args.count):
-        guard let effect = Effect.allCases.first(where: { $0.name == args[1] }) else { throw CLIError("unknown effect \(args[1])") }
+        guard let effect = Effect.allCases.first(where: { $0.name == args[1] }) else {
+            throw CLIError("unknown effect \(args[1])")
+        }
         let speed = args.count == 3 ? UInt8(try number(args[2], in: 0...255, "speed")) : Effect.defaultSpeed
         command = .startEffect(effect, speed: speed)
     default:
@@ -105,12 +111,17 @@ func poll<T>(for timeout: Duration, _ probe: () throws -> T?) async throws -> T?
 func check(_ store: LightStore) throws {
     switch store.bluetooth {
     case .off: throw CLIError("Bluetooth is off")
-    case .unauthorized: throw CLIError("this process is not allowed to use Bluetooth (System Settings > Privacy & Security > Bluetooth)")
+    case .unauthorized:
+        throw CLIError(
+            "this process is not allowed to use Bluetooth (System Settings > Privacy & Security > Bluetooth)")
     case .on, .pending: break
     }
     for light in store.lights {
         switch light.connection {
-        case .needsPairing: throw CLIError("bulb \(light.id) is not paired with this Mac. Make it discoverable in the Hue app, then accept the macOS pairing prompt (see README).")
+        case .needsPairing:
+            throw CLIError(
+                "bulb \(light.id) is not paired with this Mac. Make it discoverable in the Hue app, then accept the macOS pairing prompt (see README)."
+            )
         case .unreachable: throw CLIError("bulb \(light.id) is unreachable")
         case .waitingForBluetooth, .connecting, .connected, .idle: break
         }
@@ -122,7 +133,10 @@ func run(_ invocation: Invocation) async throws {
     let store = LightStore(link: CoreBluetoothLink(), defaults: nil, idleDisconnectDelay: .zero)
 
     if case .scan = invocation.command {
-        _ = try await poll(for: .seconds(5)) { () -> Bool? in try check(store); return nil }
+        _ = try await poll(for: .seconds(5)) { () -> Bool? in
+            try check(store)
+            return nil
+        }
         for bulb in store.discovered { print("\(bulb.id)  \(bulb.name)  rssi \(bulb.rssi)") }
         if store.discovered.isEmpty { throw CLIError("no bulb advertising FE0F found") }
         return
@@ -132,7 +146,14 @@ func run(_ invocation: Invocation) async throws {
     if let chosen = invocation.bulb {
         bulb = chosen
     } else {
-        guard let first = try await poll(for: .seconds(10), { try check(store); return store.discovered.first }) else {
+        guard
+            let first = try await poll(
+                for: .seconds(10),
+                {
+                    try check(store)
+                    return store.discovered.first
+                })
+        else {
             throw CLIError("no bulb advertising FE0F found within 10 s")
         }
         print("using \(first.name) \(first.id)")
@@ -155,9 +176,12 @@ func run(_ invocation: Invocation) async throws {
     case let .startEffect(effect, speed): light.startEffect(effect, speed: speed)
     case .stopEffect: light.stopEffect()
     }
-    if case .status = invocation.command {} else {
+    if case .status = invocation.command {
+    } else {
         print("before: \(describe(before))")
-        guard try await poll(for: .seconds(5), { light.isSettled ? true : nil }) != nil else { throw CLIError("the bulb did not settle within 5 s") }
+        guard try await poll(for: .seconds(5), { light.isSettled ? true : nil }) != nil else {
+            throw CLIError("the bulb did not settle within 5 s")
+        }
         try check(store)
         if let error = light.lastWriteError { throw CLIError("write failed: \(error)") }
         print("after:  \(describe(light.reported ?? before))")

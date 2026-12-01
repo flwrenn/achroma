@@ -139,7 +139,8 @@ public final class LightStore {
     /// The link scans exactly when told. Scanning finds bulbs to add and lights that are not connected, and stops
     /// with the idle release.
     private func updateScanning() {
-        link.setScanning(!released && (discovering || lights.isEmpty || lights.contains { $0.connection != .connected }))
+        link.setScanning(
+            !released && (discovering || lights.isEmpty || lights.contains { $0.connection != .connected }))
     }
 
     // MARK: Link events
@@ -193,7 +194,9 @@ public final class LightStore {
             return
         }
         lights = remembered.map { makeLight(BulbID($0.id), name: $0.name) }
-        let stored = defaults.data(forKey: Self.selectionKey).flatMap { try? JSONDecoder().decode(LightTarget.ID.self, from: $0) }
+        let stored = defaults.data(forKey: Self.selectionKey).flatMap {
+            try? JSONDecoder().decode(LightTarget.ID.self, from: $0)
+        }
         selection = stored.flatMap { target(for: $0)?.id } ?? lights.first.map { .light($0.id) }
         remember()
     }

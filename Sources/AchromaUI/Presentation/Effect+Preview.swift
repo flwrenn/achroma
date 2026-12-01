@@ -10,7 +10,10 @@ enum EffectClock {
 
 extension Effect {
     /// Display order, warm to cool, as in the mockup.
-    static let ordered: [Effect] = [.candle, .fireplace, .prism, .sunrise, .sunset, .sparkle, .opal, .glisten, .underwater, .cosmos, .sunbeam, .enchant]
+    static let ordered: [Effect] = [
+        .candle, .fireplace, .prism, .sunrise, .sunset, .sparkle, .opal, .glisten, .underwater, .cosmos, .sunbeam,
+        .enchant,
+    ]
 
     var name: String { String(describing: self).capitalized }
 

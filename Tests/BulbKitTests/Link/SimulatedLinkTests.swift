@@ -1,13 +1,22 @@
 import Foundation
 import Testing
+
 @testable import BulbKit
 
 /// A store on simulated bulbs: two it remembers, one more that is only nearby.
 @MainActor
 struct SimulatedLinkTests {
-    let desk = SimulatedLink.Bulb(name: "Desk lamp", state: LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!)))
-    let shelf = SimulatedLink.Bulb(name: "Shelf", state: LightState(isOn: false, brightness: Brightness(raw: 60)!, color: .xy(x: 0.2, y: 0.1), effect: RunningEffect(effect: .candle)))
-    let floor = SimulatedLink.Bulb(name: "Floor lamp", state: LightState(isOn: true, brightness: Brightness(raw: 200)!, color: .white(Mireds(400)!)), rssi: -70)
+    let desk = SimulatedLink.Bulb(
+        name: "Desk lamp", state: LightState(isOn: true, brightness: Brightness(raw: 125)!, color: .white(Mireds(288)!))
+    )
+    let shelf = SimulatedLink.Bulb(
+        name: "Shelf",
+        state: LightState(
+            isOn: false, brightness: Brightness(raw: 60)!, color: .xy(x: 0.2, y: 0.1),
+            effect: RunningEffect(effect: .candle)))
+    let floor = SimulatedLink.Bulb(
+        name: "Floor lamp",
+        state: LightState(isOn: true, brightness: Brightness(raw: 200)!, color: .white(Mireds(400)!)), rssi: -70)
     let link: SimulatedLink
     let store: LightStore
     let first: Light

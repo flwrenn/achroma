@@ -22,7 +22,9 @@ public struct LightTarget: Identifiable {
         guard let lead = shown.first else { return nil }
         let mean = (Double(shown.reduce(0) { $0 + Int($1.brightness.raw) }) / Double(shown.count)).rounded()
         let sameEffect = on.allSatisfy { $0.effect?.effect == lead.effect?.effect }
-        return LightState(isOn: !on.isEmpty, brightness: Brightness(clamping: Int(mean)), color: lead.color, effect: sameEffect ? lead.effect : nil)
+        return LightState(
+            isOn: !on.isEmpty, brightness: Brightness(clamping: Int(mean)), color: lead.color,
+            effect: sameEffect ? lead.effect : nil)
     }
 
     public var isSettled: Bool { lights.allSatisfy(\.isSettled) }
@@ -46,7 +48,9 @@ public struct LightTarget: Identifiable {
 
     public func setBrightness(_ value: Brightness) { for light in lit { light.setBrightness(value) } }
     public func setColor(_ color: LightColor) { for light in lit { light.setColor(color) } }
-    public func startEffect(_ effect: Effect, speed: UInt8) { for light in lit { light.startEffect(effect, speed: speed) } }
+    public func startEffect(_ effect: Effect, speed: UInt8) {
+        for light in lit { light.startEffect(effect, speed: speed) }
+    }
     public func stopEffect() { for light in lit { light.stopEffect() } }
 
     /// The members a brightness, color, or effect change reaches: those that are on, or every member when none is.

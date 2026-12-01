@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import BulbKit
 
 /// The app launched with a remembered bulb while Bluetooth had not powered on yet (permission still pending),

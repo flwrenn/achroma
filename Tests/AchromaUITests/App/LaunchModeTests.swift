@@ -1,6 +1,7 @@
-import Foundation
 import BulbKit
+import Foundation
 import Testing
+
 @testable import AchromaUI
 
 struct LaunchModeTests {
@@ -19,7 +20,8 @@ struct LaunchModeTests {
 
     @Test func snapshotTakesItsDirectoryAndWinsOverSimulate() {
         #expect(LaunchMode(arguments: ["Achroma", "--snapshot", "/tmp/out"]) == .snapshot(directory: "/tmp/out"))
-        #expect(LaunchMode(arguments: ["Achroma", "--simulate", "2", "--snapshot", "out"]) == .snapshot(directory: "out"))
+        #expect(
+            LaunchMode(arguments: ["Achroma", "--simulate", "2", "--snapshot", "out"]) == .snapshot(directory: "out"))
     }
 
     @Test func snapshotWithoutADirectoryIsStillASnapshotSoTheAppNeverStartsByMistake() {

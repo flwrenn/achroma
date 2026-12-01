@@ -57,7 +57,10 @@ struct BrightnessPill: View {
         // The track spans the bulb's raw range, so every step left dims and every step right brightens.
         let lowest = Double(Brightness.range.lowerBound), span = Double(Brightness.range.upperBound) - lowest
         let fraction = (Double(brightness.raw) - lowest) / span
-        DragTrack(fraction: fraction, inset: 0, label: "Brightness", valueText: Describe.percent(brightness), onChange: { onChange(Brightness(clamping: Int((lowest + span * $0).rounded()))) }) { width in
+        DragTrack(
+            fraction: fraction, inset: 0, label: "Brightness", valueText: Describe.percent(brightness),
+            onChange: { onChange(Brightness(clamping: Int((lowest + span * $0).rounded()))) }
+        ) { width in
             let cap = height / 2
             let fill = cap + fraction * (width - cap)
             ZStack(alignment: .leading) {
@@ -128,7 +131,9 @@ enum Strips {
         AnyShapeStyle(LinearGradient(colors: hueStops, startPoint: .leading, endPoint: .trailing))
     }
 
-    static let hueStops = stride(from: 0.0, through: 360, by: 30).map { Color(HueSaturation(hue: $0.truncatingRemainder(dividingBy: 360), saturation: 1).rgb) }
+    static let hueStops = stride(from: 0.0, through: 360, by: 30).map {
+        Color(HueSaturation(hue: $0.truncatingRemainder(dividingBy: 360), saturation: 1).rgb)
+    }
 
     static func kelvinFraction(_ state: LightState) -> Double {
         guard case let .white(mireds) = state.color else { return (4000 - kelvinRange.lowerBound) / 4500 }
@@ -182,7 +187,8 @@ struct SpeedSlider: View {
         HStack(spacing: 12) {
             Text("Slow").foregroundStyle(Theme.secondary)
             GradientStrip(
-                fill: AnyShapeStyle(Theme.text.opacity(0.14)), fraction: Double(running.speed) / 255, height: 6, thumbSize: 18, thumb: .solid,
+                fill: AnyShapeStyle(Theme.text.opacity(0.14)), fraction: Double(running.speed) / 255, height: 6,
+                thumbSize: 18, thumb: .solid,
                 label: "Effect speed", valueText: "\(Int(Double(running.speed) / 255 * 100))%",
                 onChange: { onChange(UInt8(($0 * 255).rounded())) }
             )

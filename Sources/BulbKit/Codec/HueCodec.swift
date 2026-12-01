@@ -76,10 +76,11 @@ public enum HueCodec {
 
     /// The full snapshot a bulb in this state notifies.
     public static func encode(_ state: LightState) -> Data {
-        encode(LightPatch(
-            isOn: state.isOn, brightness: state.brightness, color: state.color,
-            effect: state.effect.map { .start($0.effect, speed: $0.speed) }
-        ))
+        encode(
+            LightPatch(
+                isOn: state.isOn, brightness: state.brightness, color: state.color,
+                effect: state.effect.map { .start($0.effect, speed: $0.speed) }
+            ))
     }
 
     public static func encode(_ patch: LightPatch) -> Data {

@@ -1,6 +1,7 @@
 import BulbKit
 import Foundation
 import Testing
+
 @testable import AchromaUI
 
 struct LightLookTests {
@@ -9,11 +10,13 @@ struct LightLookTests {
     let warm = ColorMath.rgb(kelvin: 2700)
 
     func look(_ color: LightColor, on: Bool = true, percent: Double = 100) -> LightLook {
-        LightLook(state: LightState(isOn: on, brightness: Brightness(percent: percent), color: color), date: .distantPast)
+        LightLook(
+            state: LightState(isOn: on, brightness: Brightness(percent: percent), color: color), date: .distantPast)
     }
 
     @Test func colorsAreOrderedAroundTheWheelFromBlueThroughRedToCyan() {
-        #expect(LightLook.byHue([green, red, cyan, magenta, yellow, blue]) == [blue, magenta, red, yellow, green, cyan])
+        #expect(
+            LightLook.byHue([green, red, cyan, magenta, yellow, blue]) == [blue, magenta, red, yellow, green, cyan])
         #expect(LightLook.byHue([warm, blue]) == [blue, warm])
         #expect(LightLook.byHue([warm]) == [warm])
         #expect(LightLook.byHue([]) == [])
@@ -26,12 +29,17 @@ struct LightLookTests {
     }
 
     @Test func severalLightsGlowInTheMeanOfThoseThatAreOnAndFillWithEachOfTheirColors() {
-        let members = [look(.color(HueSaturation(hue: 0, saturation: 1))), look(.white(Mireds(kelvin: 6500)), on: false), look(.color(HueSaturation(hue: 240, saturation: 1)))]
+        let members = [
+            look(.color(HueSaturation(hue: 0, saturation: 1))), look(.white(Mireds(kelvin: 6500)), on: false),
+            look(.color(HueSaturation(hue: 240, saturation: 1))),
+        ]
         let group = LightLook(members: members, brightness: Brightness(percent: 50))
         #expect(group.isOn)
         #expect(abs(group.rgb.r - (members[0].rgb.r + members[2].rgb.r) / 2) < 1e-9)
         #expect(abs(group.rgb.b - (members[0].rgb.b + members[2].rgb.b) / 2) < 1e-9)
-        #expect(group.fill == [members[2].rgb, members[0].rgb], "the light that is off lent its color, or the order is not by hue")
+        #expect(
+            group.fill == [members[2].rgb, members[0].rgb],
+            "the light that is off lent its color, or the order is not by hue")
         #expect(abs(group.glow - look(.white(Mireds(kelvin: 2700)), percent: 50).glow) < 1e-9)
     }
 
@@ -43,7 +51,9 @@ struct LightLookTests {
     }
 
     @Test func severalLightsAllOffLookOff() {
-        let group = LightLook(members: [look(.white(Mireds(kelvin: 2700)), on: false), look(.white(Mireds(kelvin: 6500)), on: false)], brightness: Brightness(percent: 80))
+        let group = LightLook(
+            members: [look(.white(Mireds(kelvin: 2700)), on: false), look(.white(Mireds(kelvin: 6500)), on: false)],
+            brightness: Brightness(percent: 80))
         #expect(!group.isOn)
         #expect(group.glow == 0)
         #expect(group.rgb == LightLook.offRGB)

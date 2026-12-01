@@ -18,9 +18,13 @@ struct StageMessageView: View {
                 line("Turn Bluetooth on in Control Center to reach \(name.lowercasedIfGeneric).")
             case .unauthorized:
                 title("Bluetooth isn't allowed")
-                line("Achroma reaches your light over Bluetooth. Allow it in System Settings > Privacy & Security > Bluetooth.")
+                line(
+                    "Achroma reaches your light over Bluetooth. Allow it in System Settings > Privacy & Security > Bluetooth."
+                )
                 SoftButton(title: "Open Bluetooth Settings") {
-                    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth") {
+                    if let url = URL(
+                        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Bluetooth")
+                    {
                         NSWorkspace.shared.open(url)
                     }
                 }
@@ -82,8 +86,10 @@ struct PairingSteps: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(index + 1)").font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.text)
-                    Text(step).font(.system(size: 13)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("\(index + 1)").font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(
+                        Theme.text)
+                    Text(step).font(.system(size: 13)).foregroundStyle(Theme.secondary).fixedSize(
+                        horizontal: false, vertical: true)
                 }
             }
         }

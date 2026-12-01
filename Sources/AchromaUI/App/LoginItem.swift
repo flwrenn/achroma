@@ -67,7 +67,9 @@ struct SettingsView: View {
         .fixedSize(horizontal: false, vertical: true)
         .onAppear(perform: refresh)
         // Coming back from System Settings, where the entry can be removed or allowed.
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refresh()
+        }
     }
 
     private func refresh() {
@@ -83,6 +85,7 @@ struct SettingsView: View {
         }
         // Show what macOS did, not what was asked for.
         refresh()
-        loginLog.notice("open at login set to \(enabled); macOS reports \(String(describing: status), privacy: .public)")
+        loginLog.notice(
+            "open at login set to \(enabled); macOS reports \(String(describing: status), privacy: .public)")
     }
 }

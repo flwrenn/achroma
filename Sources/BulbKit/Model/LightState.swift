@@ -53,7 +53,7 @@ public enum LightColor: Hashable, Sendable, Codable {
 
 public enum Effect: UInt8, CaseIterable, Sendable, Codable {
     case candle = 1, fireplace = 2, prism = 3, sunrise = 9, sparkle = 10, opal = 11,
-         glisten = 12, sunset = 13, underwater = 14, cosmos = 15, sunbeam = 16, enchant = 17
+        glisten = 12, sunset = 13, underwater = 14, cosmos = 15, sunbeam = 16, enchant = 17
 
     public static let defaultSpeed: UInt8 = 128
 }
@@ -134,7 +134,8 @@ extension Brightness: Codable {
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(UInt8.self)
         guard let value = Brightness(raw: raw) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "brightness \(raw) outside \(Self.range)"))
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: "brightness \(raw) outside \(Self.range)"))
         }
         self = value
     }
@@ -149,7 +150,8 @@ extension Mireds: Codable {
     public init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(UInt16.self)
         guard let value = Mireds(raw) else {
-            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "mireds \(raw) outside \(Self.range)"))
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: "mireds \(raw) outside \(Self.range)"))
         }
         self = value
     }

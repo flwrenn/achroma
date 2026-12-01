@@ -24,7 +24,9 @@ struct ModePicker: View {
         HStack(spacing: 0) {
             ForEach(LightMode.allCases, id: \.self) { mode in
                 let selected = mode == selection
-                Button { selection = mode } label: {
+                Button {
+                    selection = mode
+                } label: {
                     Text(mode.rawValue)
                         .font(.system(size: compact ? 12 : 13, weight: .medium))
                         .foregroundStyle(selected ? Theme.text : Theme.secondary)

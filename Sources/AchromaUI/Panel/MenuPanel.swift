@@ -86,7 +86,9 @@ struct MenuPanel: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    BrightnessPill(brightness: state.brightness, look: look, height: 32) { store.target?.adjustBrightness($0) }
+                    BrightnessPill(brightness: state.brightness, look: look, height: 32) {
+                        store.target?.adjustBrightness($0)
+                    }
                     Text(Describe.percent(state.brightness))
                         .font(.system(size: 12))
                         .monospacedDigit()
@@ -109,12 +111,16 @@ struct MenuPanel: View {
                 .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: mode)
                 .padding(.top, 10)
                 disclosure("Scenes", isOpen: $scenesOpen) {
-                    SceneList(scenes: scenes, compact: true, isShown: { store.target?.shows($0) ?? false }) { store.target?.apply($0) }
+                    SceneList(scenes: scenes, compact: true, isShown: { store.target?.shows($0) ?? false }) {
+                        store.target?.apply($0)
+                    }
                 }
                 .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
                 .padding(.top, 12)
                 disclosure("Effects", isOpen: $effectsOpen) {
-                    EffectsSection(state: state, compact: true, toggle: { store.target?.toggleEffect($0) }, setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
+                    EffectsSection(
+                        state: state, compact: true, toggle: { store.target?.toggleEffect($0) },
+                        setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
                 }
             }
             .opacity(state.isOn ? 1 : 0.5)
@@ -128,7 +134,9 @@ struct MenuPanel: View {
             ForEach(store.targets) { target in
                 let selected = target.id == store.selection
                 HStack(spacing: 10) {
-                    Button { store.select(target.id) } label: {
+                    Button {
+                        store.select(target.id)
+                    } label: {
                         HStack(spacing: 10) {
                             TargetFace(target: target, size: 22).reportsOrbCenter(selected)
                             Text(target.name)
@@ -161,7 +169,9 @@ struct MenuPanel: View {
         .padding(.top, -4)
     }
 
-    private func disclosure<Content: View>(_ title: String, isOpen: Binding<Bool>, @ViewBuilder content: () -> Content) -> some View {
+    private func disclosure<Content: View>(_ title: String, isOpen: Binding<Bool>, @ViewBuilder content: () -> Content)
+        -> some View
+    {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(reduceMotion ? nil : Theme.ease) { isOpen.wrappedValue.toggle() }

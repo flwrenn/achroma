@@ -36,7 +36,9 @@ private extension LightState {
 /// Where the orb sits, so the glow behind everything can center on it.
 struct OrbCenterKey: PreferenceKey {
     static let defaultValue: Anchor<CGPoint>? = nil
-    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) { value = value ?? nextValue() }
+    static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+        value = value ?? nextValue()
+    }
 }
 
 extension View {
@@ -70,13 +72,20 @@ private struct GlowLayer: View {
         ZStack {
             switch spread {
             case .window:
-                EllipticalGradient(stops: [.init(color: c.opacity(0.1), location: 0), .init(color: .clear, location: 0.8)])
-                    .frame(width: 1560, height: 1160)
-                EllipticalGradient(stops: [.init(color: c.opacity(0.42), location: 0), .init(color: c.opacity(0.14), location: 0.55), .init(color: .clear, location: 1)])
-                    .frame(width: 500, height: 460)
+                EllipticalGradient(stops: [
+                    .init(color: c.opacity(0.1), location: 0), .init(color: .clear, location: 0.8),
+                ])
+                .frame(width: 1560, height: 1160)
+                EllipticalGradient(stops: [
+                    .init(color: c.opacity(0.42), location: 0), .init(color: c.opacity(0.14), location: 0.55),
+                    .init(color: .clear, location: 1),
+                ])
+                .frame(width: 500, height: 460)
             case .panel:
-                EllipticalGradient(stops: [.init(color: c.opacity(0.34), location: 0), .init(color: .clear, location: 0.7)])
-                    .frame(width: 520, height: 340)
+                EllipticalGradient(stops: [
+                    .init(color: c.opacity(0.34), location: 0), .init(color: .clear, location: 0.7),
+                ])
+                .frame(width: 520, height: 340)
             }
         }
         .opacity(look.glow)

@@ -9,13 +9,14 @@ struct BouquetLayout: Equatable {
     let centers: [CGPoint]
 
     init(count: Int) {
-        let scale: CGFloat = switch count {
-        case ...1: 1
-        case 2: 0.58
-        case 3: 0.54
-        case 4: 0.48
-        default: 0.42
-        }
+        let scale: CGFloat =
+            switch count {
+            case ...1: 1
+            case 2: 0.58
+            case 3: 0.54
+            case 4: 0.48
+            default: 0.42
+            }
         self.scale = scale
         // Two lights sit left and right. More start at the top and go clockwise.
         let start: CGFloat = count == 2 ? .pi : -.pi / 2
@@ -74,7 +75,9 @@ struct StageOrb: View {
     let target: LightTarget
 
     var body: some View {
-        Button { target.togglePower() } label: {
+        Button {
+            target.togglePower()
+        } label: {
             TargetFace(target: target, size: Self.size, halo: true)
         }
         .buttonStyle(OrbPressStyle())

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import BulbKit
 
 /// Two remembered lights, both connected and reporting on at brightness 125, white 288 mireds.
@@ -334,7 +335,8 @@ struct TwoLightsTests {
 
     @Test func aSceneReachesEveryMember() async throws {
         await report(second, on: false)
-        let scene = LightScene(name: "Cool", patch: ScenePatch(brightness: Brightness(raw: 254)!, look: .color(.white(Mireds(250)!))))
+        let scene = LightScene(
+            name: "Cool", patch: ScenePatch(brightness: Brightness(raw: 254)!, look: .color(.white(Mireds(250)!))))
         try all.apply(scene)
         await eventually { link.writesWaiting == 2 }
         // on, brightness 254 (0xfe), white 250 mireds (0x00fa)
@@ -565,7 +567,8 @@ struct LightMemoryTests {
             #expect(store.selection == .light(a))
 
             store.add(b)
-            #expect(defaults.string(forKey: "rememberedBulb") == a.uuid.uuidString, "the single-light app lost its bulb")
+            #expect(
+                defaults.string(forKey: "rememberedBulb") == a.uuid.uuidString, "the single-light app lost its bulb")
             #expect(defaults.string(forKey: "rememberedBulbName") == "Desk lamp")
             #expect(LightStore(link: FakeLink(), defaults: defaults).lights.map(\.id) == [a, b])
         }

@@ -47,8 +47,12 @@ struct LightLook {
             self = .off
             return
         }
-        let mean: (KeyPath<RGB, Double>) -> Double = { channel in on.reduce(0) { $0 + $1[keyPath: channel] } / Double(on.count) }
-        self.init(isOn: true, rgb: RGB(r: mean(\.r), g: mean(\.g), b: mean(\.b)), glow: Self.glow(brightness), fill: Self.byHue(on))
+        let mean: (KeyPath<RGB, Double>) -> Double = { channel in
+            on.reduce(0) { $0 + $1[keyPath: channel] } / Double(on.count)
+        }
+        self.init(
+            isOn: true, rgb: RGB(r: mean(\.r), g: mean(\.g), b: mean(\.b)), glow: Self.glow(brightness),
+            fill: Self.byHue(on))
     }
 
     @MainActor
@@ -57,7 +61,8 @@ struct LightLook {
             self.init(state: target?.displayed, date: date)
             return
         }
-        self.init(members: target.lights.map { LightLook(state: $0.displayed, date: date) }, brightness: displayed.brightness)
+        self.init(
+            members: target.lights.map { LightLook(state: $0.displayed, date: date) }, brightness: displayed.brightness)
     }
 
     /// Colors in the mockup's order around the wheel: blue, magenta, red, yellow, green, cyan.

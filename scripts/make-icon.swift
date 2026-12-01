@@ -20,13 +20,16 @@ func rgb(_ hex: UInt32, _ alpha: CGFloat = 1) -> CGColor {
 }
 
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
-guard let context = CGContext(
-    data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
-    space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-) else { exit(1) }
+guard
+    let context = CGContext(
+        data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
+        space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )
+else { exit(1) }
 context.scaleBy(x: scale, y: scale)
 
-func radial(_ colors: [CGColor], _ locations: [CGFloat], center: CGPoint, radius: CGFloat, startCenter: CGPoint? = nil) {
+func radial(_ colors: [CGColor], _ locations: [CGFloat], center: CGPoint, radius: CGFloat, startCenter: CGPoint? = nil)
+{
     let gradient = CGGradient(colorsSpace: space, colors: colors as CFArray, locations: locations)!
     context.drawRadialGradient(
         gradient, startCenter: startCenter ?? center, startRadius: 0, endCenter: center, endRadius: radius,
@@ -63,14 +66,16 @@ radial([rgb(0xF29A3A, 0.42), rgb(0xF29A3A, 0.14), rgb(0xF29A3A, 0)], [0, 0.45, 1
 // Orb bloom.
 context.saveGState()
 context.setShadow(offset: .zero, blur: 90, color: rgb(0xF5A04A, 0.85))
-context.addEllipse(in: CGRect(x: orbCenter.x - orbRadius, y: orbCenter.y - orbRadius, width: orbRadius * 2, height: orbRadius * 2))
+context.addEllipse(
+    in: CGRect(x: orbCenter.x - orbRadius, y: orbCenter.y - orbRadius, width: orbRadius * 2, height: orbRadius * 2))
 context.setFillColor(rgb(0xE88B37))
 context.fillPath()
 context.restoreGState()
 
 // Orb body: a warm sphere lit from the upper left, as in the app.
 context.saveGState()
-context.addEllipse(in: CGRect(x: orbCenter.x - orbRadius, y: orbCenter.y - orbRadius, width: orbRadius * 2, height: orbRadius * 2))
+context.addEllipse(
+    in: CGRect(x: orbCenter.x - orbRadius, y: orbCenter.y - orbRadius, width: orbRadius * 2, height: orbRadius * 2))
 context.clip()
 radial(
     [rgb(0xFFF6EA), rgb(0xF9C27F), rgb(0xEC9443), rgb(0xC9692A)],
@@ -88,6 +93,6 @@ context.setLineWidth(3)
 context.strokePath()
 
 guard let image = context.makeImage(),
-      let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
 else { exit(1) }
 try png.write(to: URL(fileURLWithPath: arguments[1]))
