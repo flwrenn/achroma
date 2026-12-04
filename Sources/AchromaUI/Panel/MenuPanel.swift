@@ -29,28 +29,28 @@ struct MenuPanel: View {
                     }
                     StageMessageView(message: message, presentation: presentation, compact: true)
                 }
-                if !presentation.isQuiet {
-                    HStack {
-                        StatusLabel(text: presentation.status, tone: presentation.tone, look: look)
-                        // The message stage carries its own Try again; this one is for controls kept on screen.
-                        if presentation.alert != nil, case .controls = presentation.stage {
-                            Spacer()
-                            TextLink(title: "Try again") { store.target?.retryUnreachable() }
-                        }
-                    }
-                    .padding(4)
-                    .padding(.top, 6)
-                    if let hint = presentation.pairingHint, case .controls = presentation.stage {
-                        Text(hint)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Theme.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.horizontal, 4)
-                    }
+                if let hint = presentation.pairingHint, case .controls = presentation.stage {
+                    Text(hint)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 10)
                 }
-                HStack {
-                    Spacer()
+                // The status shares the footer row so a passing "Connecting…" does not resize the panel.
+                HStack(spacing: 8) {
+                    if !presentation.isQuiet {
+                        StatusLabel(text: presentation.status, tone: presentation.tone, look: look)
+                            .padding(.leading, 4)
+                    }
+                    Spacer(minLength: 0)
+                    // The message stage carries its own Try again; this one is for controls kept on screen.
+                    if presentation.alert != nil, case .controls = presentation.stage {
+                        TextLink(title: "Try again") { store.target?.retryUnreachable() }
+                            .fixedSize()
+                    }
                     TextLink(title: "Open Achroma", action: openMainWindow)
+                        .fixedSize()
                 }
                 .padding(.top, 10)
                 .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
