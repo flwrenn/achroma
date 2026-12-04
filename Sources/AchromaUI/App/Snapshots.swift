@@ -32,6 +32,7 @@ package enum Snapshots {
         Scenario(name: "panel-1-light", surface: .panel, lights: 1),
         Scenario(name: "panel-3-lights-all", surface: .panel, lights: 3, allLights: true),
         Scenario(name: "panel-3-lights-one", surface: .panel, lights: 3),
+        Scenario(name: "panel-3-lights-unreachable", surface: .panel, lights: 3, lightOutOfRange: true),
     ]
 
     private static let scale: CGFloat = 2
