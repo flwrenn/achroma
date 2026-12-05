@@ -42,8 +42,9 @@ public final class LightStore {
     private var idleToken = 0
     /// True from the idle release until the app is in use again.
     private var released = false
-    /// A check met a bulb that needs pairing. No more checks until the app is in use again.
-    private var checksStopped = false
+    /// Lights that needed pairing since the release. A check would raise the pairing prompt again every time, with
+    /// no window open to explain it, so they wait for the app.
+    private var unpaired: Set<BulbID> = []
     private var discovering = false
 
     /// - Parameter defaults: where the lights and the selection are remembered. `nil` remembers nothing.
@@ -112,7 +113,7 @@ public final class LightStore {
         idleToken += 1
         if inUse {
             released = false
-            checksStopped = false
+            unpaired = []
             updateScanning()
             for light in lights { light.reconnectIfDropped() }
             return
@@ -122,6 +123,8 @@ public final class LightStore {
             try? await sleep(idleDisconnectDelay)
             guard let self, self.idleToken == token, !self.inUse else { return }
             self.released = true
+            // The release turns them idle, which would hide that they need pairing.
+            self.unpaired = Set(self.lights.filter { $0.connection == .needsPairing }.map(\.id))
             self.updateScanning()
             for light in self.lights { light.release() }
             self.scheduleCheck(token)
@@ -133,8 +136,8 @@ public final class LightStore {
     /// While released, reads each light's state and lets go again, so the menu bar follows changes made elsewhere.
     /// The app also calls this on wake.
     public func checkReleasedLights() {
-        guard released, bluetooth == .on, !checksStopped else { return }
-        for light in lights { light.check() }
+        guard released, bluetooth == .on else { return }
+        for light in lights where !unpaired.contains(light.id) { light.check() }
     }
 
     private func scheduleCheck(_ token: Int) {
@@ -146,10 +149,8 @@ public final class LightStore {
         }
     }
 
-    private func connectionChanged(_ connection: Connection) {
-        // A check that meets an unpaired bulb would raise the pairing prompt again on every later check, with no
-        // window open to explain it.
-        if released, connection == .needsPairing { checksStopped = true }
+    private func connectionChanged(_ light: Light) {
+        if released, light.connection == .needsPairing { unpaired.insert(light.id) }
         updateScanning()
     }
 

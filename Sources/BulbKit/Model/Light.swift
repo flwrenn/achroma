@@ -39,7 +39,7 @@ public final class Light: Identifiable {
             }
             // No report is coming, so a held toggle must not fire on some later connection.
             if !connection.awaitsReport { heldPowerToggle = false }
-            connectionChanged(connection)
+            connectionChanged(self)
         }
     }
     /// The last state the bulb sent.
@@ -77,7 +77,7 @@ public final class Light: Identifiable {
     /// `nil` once the store forgot this light, so a reference something still holds cannot reach the bulb again.
     private var link: (any BulbLink)?
     private let sleep: @Sendable (Duration) async throws -> Void
-    private let connectionChanged: (Connection) -> Void
+    private let connectionChanged: (Light) -> Void
 
     /// Intents collected while a write is in flight, sent as one write when it finishes.
     private var pending: LightPatch?
@@ -100,7 +100,7 @@ public final class Light: Identifiable {
         name: String?,
         link: any BulbLink,
         sleep: @escaping @Sendable (Duration) async throws -> Void,
-        connectionChanged: @escaping (Connection) -> Void
+        connectionChanged: @escaping (Light) -> Void
     ) {
         self.id = id
         self.name = name
@@ -277,10 +277,13 @@ public final class Light: Identifiable {
 
     func reconnectIfDropped() {
         // Something wants this light connected: the app opened or an intent arrived, so a check keeps the link.
+        let checking = releaseAfterReading
         releaseAfterReading = false
         switch connection {
         case .idle, .unreachable: connect()
-        case .waitingForBluetooth, .connecting, .connected, .needsPairing: break
+        // The check skipped what was queued when it connected, and the connection is the app's now.
+        case .connected: if checking { flush() }
+        case .waitingForBluetooth, .connecting, .needsPairing: break
         }
     }
 
@@ -327,6 +330,7 @@ public final class Light: Identifiable {
 
     func linkDisconnected(_ error: LinkError?) {
         let wasConnected = connection == .connected
+        let checking = releaseAfterReading
         switch error {
         case nil:
             // The drop `retry` asked for arrives after its reconnect began; the link holds that reconnect until
@@ -336,8 +340,8 @@ public final class Light: Identifiable {
         case .unreachable, .other: connection = .unreachable
         }
         // Intents queued behind a write that the drop failed reconnect here. A failed connect must not, or it
-        // would retry forever.
-        if wasConnected { flush() }
+        // would retry forever, and a check must not, or it would send them.
+        if wasConnected, !checking { flush() }
     }
 }
 
