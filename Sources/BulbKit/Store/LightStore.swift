@@ -124,6 +124,11 @@ public final class LightStore {
         }
     }
 
+    public static let checkInterval: Duration = .seconds(300)
+
+    /// While released, reads each light's state and lets go again, so the menu bar follows changes made elsewhere.
+    public func checkReleasedLights() {}
+
     /// Call with `true` while the UI lists nearby bulbs to add, so they are found even with every light connected.
     public func setDiscovering(_ discovering: Bool) {
         self.discovering = discovering

@@ -440,6 +440,61 @@ struct LightStoreTests {
         #expect(light.displayed?.isOn == false)
     }
 
+    @Test func whileReleasedEachLightIsCheckedEveryFiveMinutesAndLetGo() async {
+        await releaseAndSwitchOffElsewhere()
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        sleeper.fire(LightStore.checkInterval)
+        await eventually { light.connection == .connecting }
+
+        link.send(.connected(bulb))
+        await eventually { link.disconnects == [bulb, bulb] }
+        #expect(light.displayed?.isOn == false, "the menu bar kept the state from before the release")
+        #expect(light.connection == .idle, "the check held on to the bulb")
+        #expect(!link.scanning)
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+    }
+
+    @Test func reopeningDuringACheckKeepsTheLightConnected() async {
+        await releaseAndSwitchOffElsewhere()
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        sleeper.fire(LightStore.checkInterval)
+        await eventually { light.connection == .connecting }
+        store.setInUse(true)
+
+        link.send(.connected(bulb))
+        await eventually { light.reported?.isOn == false }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.disconnects == [bulb], "the check let go of a light the panel was showing")
+        #expect(light.connection == .connected)
+    }
+
+    @Test func aCheckThatFindsTheBulbUnpairedStopsCheckingUntilReopened() async {
+        await releaseAndSwitchOffElsewhere()
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        link.readFailure = .notPaired
+        sleeper.fire(LightStore.checkInterval)
+        await eventually { light.connection == .connecting }
+        link.send(.connected(bulb))
+        await eventually { link.disconnects == [bulb, bulb] }
+        link.send(.disconnected(bulb, nil))
+
+        store.checkReleasedLights()
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        sleeper.fire(LightStore.checkInterval)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects == [bulb, bulb], "a background check could raise the pairing prompt again")
+    }
+
+    @Test func checkingNowReachesOnlyAReleasedStore() async {
+        store.checkReleasedLights()
+        #expect(link.connects == [bulb])
+
+        await releaseAndSwitchOffElsewhere()
+        store.checkReleasedLights()
+        #expect(light.connection == .connecting)
+        #expect(link.connects == [bulb, bulb])
+    }
+
     @Test func aSecondPressBeforeTheBulbReportsUndoesTheFirst() async {
         await releaseAndSwitchOffElsewhere()
         light.togglePower()
