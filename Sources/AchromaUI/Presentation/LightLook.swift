@@ -20,7 +20,7 @@ struct LightLook {
         return AnyShapeStyle(LinearGradient(colors: fill.map { Color($0) }, startPoint: .leading, endPoint: .trailing))
     }
 
-    private static let off = LightLook(isOn: false, rgb: offRGB, glow: 0)
+    static let off = LightLook(isOn: false, rgb: offRGB, glow: 0)
 
     private init(isOn: Bool, rgb: RGB, glow: Double, fill: [RGB]? = nil) {
         self.isOn = isOn

@@ -68,7 +68,7 @@ struct MainWindow: View {
                 .padding(.top, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glow(look, spread: .window)
+            .glow(presentation.isTentative ? .off : look, spread: .window)
             .background(Theme.base.ignoresSafeArea())
         }
         // A sidebar's width joins the minimum only once it has finished opening, so the animation is never clamped.
@@ -136,6 +136,7 @@ struct MainWindow: View {
             switch presentation.stage {
             case let .controls(state):
                 controls(state, look, name: presentation.name)
+                    .tentative(presentation.isTentative)
             case .choose:
                 BulbChooser(compact: false)
             case .add:
@@ -222,10 +223,13 @@ struct MainWindow: View {
                     SceneList(scenes: scenes, compact: false, isShown: { store.target?.shows($0) ?? false }) {
                         store.target?.apply($0)
                     }
+                    .tentative(presentation.isTentative)
                     SectionTitle("Effects").padding(.top, 24).padding(.bottom, 6)
                     EffectsSection(
                         state: state, compact: false, toggle: { store.target?.toggleEffect($0) },
-                        setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
+                        setSpeed: { store.target?.startEffect($0.effect, speed: $1) }
+                    )
+                    .tentative(presentation.isTentative)
                 } else {
                     Text("Scenes and effects appear once a light is connected.")
                         .font(.system(size: 13))

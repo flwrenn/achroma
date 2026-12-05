@@ -61,13 +61,16 @@ struct Presentation {
     /// The panel shows a status line only when something is off.
     let isQuiet: Bool
     /// The controls show a state seen before this connection, which the phone or an automation may have changed.
-    let isTentative = false
+    let isTentative: Bool
 
     @MainActor
     init(store: LightStore, adding: Bool = false) {
         let target = store.target.map { target in
             Target(
-                id: target.id, members: target.lights.map { Member(name: $0.name, connection: $0.connection) },
+                id: target.id,
+                members: target.lights.map {
+                    Member(name: $0.name, connection: $0.connection, isUnconfirmed: $0.isUnconfirmed)
+                },
                 displayed: target.displayed)
         }
         self.init(bluetooth: store.bluetooth, target: target, adding: adding)
@@ -142,6 +145,7 @@ struct Presentation {
             }
         }
         controlled = if case let .controls(state) = stage { state } else { nil }
+        isTentative = controlled != nil && target?.members.contains(where: \.isUnconfirmed) == true
         self.stage = adding && bluetooth == .on && target != nil ? .add : stage
         self.alert = alert
         self.pairingHint = pairingHint

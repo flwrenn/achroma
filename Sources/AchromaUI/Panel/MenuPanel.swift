@@ -18,7 +18,7 @@ struct MenuPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch presentation.stage {
                 case let .controls(state):
-                    controls(state, look, name: presentation.name)
+                    controls(state, look, name: presentation.name, tentative: presentation.isTentative)
                 case .choose, .add:
                     BulbChooser(compact: true)
                 case let .message(message):
@@ -58,7 +58,7 @@ struct MenuPanel: View {
             }
             .padding(EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14))
             .frame(width: 320)
-            .glow(look, spread: .panel)
+            .glow(presentation.isTentative ? .off : look, spread: .panel)
             .background(Theme.base)
         }
         .foregroundStyle(Theme.text)
@@ -69,7 +69,8 @@ struct MenuPanel: View {
         .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
     }
 
-    private func controls(_ state: LightState, _ look: LightLook, name: String) -> some View {
+    /// Each target row greys out on its own, as the lights report one after another.
+    private func controls(_ state: LightState, _ look: LightLook, name: String, tentative: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if store.lights.count > 1 {
                 targetRows
@@ -83,6 +84,7 @@ struct MenuPanel: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     PowerSwitch(isOn: state.isOn, look: look) { store.target?.togglePower() }
                 }
+                .tentative(tentative)
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
@@ -124,6 +126,7 @@ struct MenuPanel: View {
                 }
             }
             .opacity(state.isOn ? 1 : 0.5)
+            .tentative(tentative)
         }
     }
 
@@ -160,6 +163,7 @@ struct MenuPanel: View {
                         }
                     }
                 }
+                .tentative(target.isUnconfirmed)
                 .padding(.vertical, 5)
                 .padding(.horizontal, 6)
                 .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Theme.segment : .clear))

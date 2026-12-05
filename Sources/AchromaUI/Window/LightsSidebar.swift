@@ -89,6 +89,7 @@ struct LightsSidebar: View {
                     .lineLimit(1)
                     .layoutPriority(1)
             }
+            .tentative(target.isUnconfirmed)
             .font(.system(size: 14))
             .foregroundStyle(Theme.text)
             .padding(.vertical, 9)

@@ -28,6 +28,8 @@ public struct LightTarget: Identifiable {
     }
 
     public var isSettled: Bool { lights.allSatisfy(\.isSettled) }
+    /// Some member shows a state its bulb has not confirmed on the present connection.
+    public var isUnconfirmed: Bool { lights.contains(where: \.isUnconfirmed) }
 
     public func setPower(_ on: Bool) { for light in lights { light.setPower(on) } }
 

@@ -51,8 +51,14 @@ public final class Light: Identifiable {
     private var requested: LightState? { reported.map(target.applied(to:)) }
 
     /// `displayed` rests on a state from before this connection, and the phone or an automation may have changed
-    /// the bulb since.
-    public var isUnconfirmed: Bool { false }
+    /// the bulb since. False once the bulb is known to be out of reach, which the interface says on its own.
+    public var isUnconfirmed: Bool {
+        guard reported != nil, !reportedIsCurrent else { return false }
+        switch connection {
+        case .waitingForBluetooth, .connecting, .connected, .idle: return true
+        case .needsPairing, .unreachable: return false
+        }
+    }
 
     /// True once every intent has been written and the bulb has confirmed it or its target timed out.
     public var isSettled: Bool { inFlight == nil && pending == nil && target.isEmpty && !heldPowerToggle }
@@ -221,10 +227,16 @@ public final class Light: Identifiable {
     private func readState() async {
         do {
             guard let data = try await link?.readState(of: id) else { return }
-            receive(try HueCodec.decodeState(data))
-        } catch LinkError.notPaired {
-            if connection != .waitingForBluetooth { connection = .needsPairing }
+            let state = try HueCodec.decodeState(data)
+            linkLog.notice("\(self.id, privacy: .public) reports \(state.isOn ? "on" : "off", privacy: .public)")
+            receive(state)
         } catch {
+            linkLog.notice(
+                "\(self.id, privacy: .public) first read failed: \(String(describing: error), privacy: .public)")
+            if error as? LinkError == .notPaired {
+                if connection != .waitingForBluetooth { connection = .needsPairing }
+                return
+            }
             // A failed first read leaves `reported` as it was until the next notification. A held toggle falls
             // back to the last state seen and is not left waiting for a notification that may be long in coming.
             if connection == .connected { decideHeldToggle() }

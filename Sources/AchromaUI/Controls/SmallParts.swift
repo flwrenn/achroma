@@ -59,6 +59,17 @@ struct StatusLabel: View {
     }
 }
 
+extension View {
+    /// Greys out controls that show the last state seen, so it does not read as the bulb's until it reports. They
+    /// stay live: a press is held until the report decides it.
+    func tentative(_ isTentative: Bool) -> some View {
+        saturation(isTentative ? 0 : 1)
+            .opacity(isTentative ? 0.45 : 1)
+            // Greys out at once, so a stale state never shows in full color, and eases back once confirmed.
+            .animation(isTentative ? nil : .easeOut(duration: 0.25), value: isTentative)
+    }
+}
+
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
