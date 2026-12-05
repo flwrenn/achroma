@@ -13,6 +13,12 @@ package struct AchromaApp: App {
         _store = State(initialValue: store)
         _presence = State(initialValue: Presence(setInUse: store.setInUse, setDiscovering: store.setDiscovering))
         scenes = SceneStorage(defaults: Launch.defaults).load()
+        // The menu bar would otherwise show the state from before the sleep until the next timed check.
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { store.checkReleasedLights() }
+        }
     }
 
     package var body: some Scene {

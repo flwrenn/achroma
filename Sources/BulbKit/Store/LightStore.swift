@@ -42,6 +42,8 @@ public final class LightStore {
     private var idleToken = 0
     /// True from the idle release until the app is in use again.
     private var released = false
+    /// A check met a bulb that needs pairing. No more checks until the app is in use again.
+    private var checksStopped = false
     private var discovering = false
 
     /// - Parameter defaults: where the lights and the selection are remembered. `nil` remembers nothing.
@@ -110,6 +112,7 @@ public final class LightStore {
         idleToken += 1
         if inUse {
             released = false
+            checksStopped = false
             updateScanning()
             for light in lights { light.reconnectIfDropped() }
             return
@@ -121,13 +124,34 @@ public final class LightStore {
             self.released = true
             self.updateScanning()
             for light in self.lights { light.release() }
+            self.scheduleCheck(token)
         }
     }
 
     public static let checkInterval: Duration = .seconds(300)
 
     /// While released, reads each light's state and lets go again, so the menu bar follows changes made elsewhere.
-    public func checkReleasedLights() {}
+    /// The app also calls this on wake.
+    public func checkReleasedLights() {
+        guard released, bluetooth == .on, !checksStopped else { return }
+        for light in lights { light.check() }
+    }
+
+    private func scheduleCheck(_ token: Int) {
+        Task { [weak self, sleep] in
+            try? await sleep(Self.checkInterval)
+            guard let self, self.idleToken == token, self.released else { return }
+            self.checkReleasedLights()
+            self.scheduleCheck(token)
+        }
+    }
+
+    private func connectionChanged() {
+        // A check that meets an unpaired bulb would raise the pairing prompt again on every later check, with no
+        // window open to explain it.
+        if released, lights.contains(where: { $0.connection == .needsPairing }) { checksStopped = true }
+        updateScanning()
+    }
 
     /// Call with `true` while the UI lists nearby bulbs to add, so they are found even with every light connected.
     public func setDiscovering(_ discovering: Bool) {
@@ -138,7 +162,7 @@ public final class LightStore {
     private func light(_ bulb: BulbID) -> Light? { lights.first { $0.id == bulb } }
 
     private func makeLight(_ bulb: BulbID, name: String?) -> Light {
-        Light(id: bulb, name: name, link: link, sleep: sleep) { [weak self] in self?.updateScanning() }
+        Light(id: bulb, name: name, link: link, sleep: sleep) { [weak self] in self?.connectionChanged() }
     }
 
     /// The link scans exactly when told. Scanning finds bulbs to add and lights that are not connected, and stops

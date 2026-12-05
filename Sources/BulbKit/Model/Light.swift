@@ -31,6 +31,12 @@ public final class Light: Identifiable {
                 "\(self.id, privacy: .public) connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)"
             )
             if connection != .connected { reportedIsCurrent = false }
+            // A check ends with the link it made. A bulb that refused pairing can keep that link up, so the check
+            // still lets go of it.
+            switch connection {
+            case .idle, .unreachable, .waitingForBluetooth: releaseAfterReading = false
+            case .connecting, .connected, .needsPairing: break
+            }
             // No report is coming, so a held toggle must not fire on some later connection.
             if !connection.awaitsReport { heldPowerToggle = false }
             connectionChanged()
@@ -86,6 +92,8 @@ public final class Light: Identifiable {
     private var reportedIsCurrent = false
     /// A power toggle made while `reported` is not current, waiting for the bulb's report to decide it.
     private var heldPowerToggle = false
+    /// This connection is a check made while the app is closed, so it ends once the first read does.
+    private var releaseAfterReading = false
 
     init(
         id: BulbID,
@@ -142,6 +150,7 @@ public final class Light: Identifiable {
     // MARK: Write path
 
     private func enqueue(_ patch: LightPatch) {
+        releaseAfterReading = false
         // A later scene or power change says outright what the light should be, so it replaces a held toggle.
         if patch.isOn != nil { heldPowerToggle = false }
         for field in patch.movedFields { expiryTokens[field] = nil }
@@ -225,6 +234,9 @@ public final class Light: Identifiable {
     }
 
     private func readState() async {
+        defer {
+            if releaseAfterReading { release() }
+        }
         do {
             guard let data = try await link?.readState(of: id) else { return }
             let state = try HueCodec.decodeState(data)
@@ -252,7 +264,20 @@ public final class Light: Identifiable {
         link.connect(id)
     }
 
+    /// Connects only to read the bulb's state, then lets go again. A failed connect stays quiet: nothing is on
+    /// screen, and opening the app reconnects.
+    func check() {
+        switch connection {
+        case .idle, .unreachable:
+            releaseAfterReading = true
+            connect()
+        case .waitingForBluetooth, .connecting, .connected, .needsPairing: break
+        }
+    }
+
     func reconnectIfDropped() {
+        // Something wants this light connected: the app opened or an intent arrived, so a check keeps the link.
+        releaseAfterReading = false
         switch connection {
         case .idle, .unreachable: connect()
         case .waitingForBluetooth, .connecting, .connected, .needsPairing: break
