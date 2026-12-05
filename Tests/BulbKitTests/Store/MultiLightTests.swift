@@ -56,6 +56,26 @@ struct TwoLightsTests {
         #expect(first.connection == .connecting, "a light unpaired before the release stopped every check")
     }
 
+    @Test func aLightKnownToNeedPairingIsNotCheckedAfterTheReleaseClearsIt() async {
+        link.readFailure = .notPaired
+        second.retry()
+        link.send(.disconnected(b, nil))
+        link.send(.connected(b))
+        await eventually { second.connection == .needsPairing }
+        link.readFailure = nil
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
+        await eventually { first.connection == .idle }
+        link.send(.disconnected(b, nil))
+        await eventually { second.connection == .idle }
+
+        let connectsToB = link.connects.count { $0 == b }
+        store.checkReleasedLights()
+        #expect(link.connects.count { $0 == b } == connectsToB, "the check raised the pairing prompt again")
+        #expect(first.connection == .connecting)
+    }
+
     @Test func bothLightsConnectAndAnIntentToOneWritesOnlyToThatBulb() async {
         #expect(link.connects == [a, b])
         #expect(first.connection == .connected)

@@ -26,7 +26,17 @@ final class FakeLink: BulbLink {
     func disconnect(_ bulb: BulbID) { disconnects.append(bulb) }
     func setScanning(_ wanted: Bool) { scanning = wanted }
     var readFailure: LinkError?
+    /// While true, reads wait for `answerReads()`.
+    var holdReads = false
+    private var readWaiters: [CheckedContinuation<Void, Never>] = []
+    func answerReads() {
+        holdReads = false
+        for waiter in readWaiters { waiter.resume() }
+        readWaiters = []
+    }
+    var readsWaiting: Int { readWaiters.count }
     func readState(of bulb: BulbID) async throws -> Data {
+        if holdReads { await withCheckedContinuation { readWaiters.append($0) } }
         if let readFailure { throw readFailure }
         return stateToRead
     }
@@ -497,6 +507,39 @@ struct LightStoreTests {
         link.send(.connected(bulb))
         await eventually { link.disconnects == [bulb, bulb] }
         #expect(link.writes.isEmpty, "a check replayed a command over a change made in the Hue app")
+    }
+
+    /// Releases the bulb, leaves an intent queued by a failed connect, and starts a check that has connected and
+    /// is waiting for its read.
+    func checkConnectedWithAnIntentQueued() async {
+        await releaseAndSwitchOffElsewhere()
+        light.setPower(true)
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { light.connection == .unreachable }
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        link.holdReads = true
+        sleeper.fire(LightStore.checkInterval)
+        await eventually { light.connection == .connecting }
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 }
+    }
+
+    @Test func aDropDuringACheckDoesNotReconnectToSendAQueuedIntent() async {
+        await checkConnectedWithAnIntentQueued()
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { light.connection == .unreachable }
+        link.answerReads()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects.count == 3, "the drop reconnected the check as an ordinary connection")
+        #expect(link.writes.isEmpty)
+    }
+
+    @Test func reopeningAfterACheckConnectedSendsTheQueuedIntent() async {
+        await checkConnectedWithAnIntentQueued()
+        store.setInUse(true)
+        await eventually { !link.writes.isEmpty }
+        #expect(link.writes == [hex("010101")], "the intent waited on a connection the app had taken over")
+        link.answerReads()
     }
 
     @Test func checkingNowReachesOnlyAReleasedStore() async {
