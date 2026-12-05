@@ -50,6 +50,10 @@ public final class Light: Identifiable {
 
     private var requested: LightState? { reported.map(target.applied(to:)) }
 
+    /// `displayed` rests on a state from before this connection, and the phone or an automation may have changed
+    /// the bulb since.
+    public var isUnconfirmed: Bool { false }
+
     /// True once every intent has been written and the bulb has confirmed it or its target timed out.
     public var isSettled: Bool { inFlight == nil && pending == nil && target.isEmpty && !heldPowerToggle }
 

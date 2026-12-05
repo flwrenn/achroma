@@ -43,6 +43,7 @@ struct Presentation {
     struct Member {
         var name: String?
         var connection: Connection
+        var isUnconfirmed = false
     }
 
     let name: String
@@ -59,6 +60,8 @@ struct Presentation {
     let pairingHint: String?
     /// The panel shows a status line only when something is off.
     let isQuiet: Bool
+    /// The controls show a state seen before this connection, which the phone or an automation may have changed.
+    let isTentative = false
 
     @MainActor
     init(store: LightStore, adding: Bool = false) {

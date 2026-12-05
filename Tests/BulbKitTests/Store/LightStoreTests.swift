@@ -424,6 +424,22 @@ struct LightStoreTests {
         #expect(light.displayed?.isOn == true)
     }
 
+    @Test func reopeningShowsTheLastStateSeenAsUnconfirmedUntilTheBulbReports() async {
+        #expect(!light.isUnconfirmed)
+        await releaseAndSwitchOffElsewhere()
+        #expect(light.isUnconfirmed, "a panel mounted before the reconnect began showed the old state in full")
+
+        store.setInUse(true)
+        #expect(light.connection == .connecting)
+        #expect(light.displayed?.isOn == true)
+        #expect(light.isUnconfirmed, "the state from before the release was shown as the bulb's")
+
+        link.send(.connected(bulb))
+        await eventually { light.reported?.isOn == false }
+        #expect(!light.isUnconfirmed)
+        #expect(light.displayed?.isOn == false)
+    }
+
     @Test func aSecondPressBeforeTheBulbReportsUndoesTheFirst() async {
         await releaseAndSwitchOffElsewhere()
         light.togglePower()

@@ -70,6 +70,15 @@ struct GroupPresentationTests {
         #expect(shown.status == "1 of 3 connected")
     }
 
+    @Test func oneLightNotYetReportingMakesTheGroupTentative() {
+        let members = [
+            Presentation.Member(name: "Desk lamp", connection: .connected),
+            .init(name: "Bedside", connection: .connecting, isUnconfirmed: true),
+        ]
+        #expect(Presentation(bluetooth: .on, target: .init(id: .all, members: members, displayed: state)).isTentative)
+        #expect(!all(.connected, .connected, .connected).isTentative)
+    }
+
     @Test func releasedLightsAreReadyAndQuiet() {
         let shown = all(.idle, .idle, .idle)
         #expect(shown.status == "Ready over Bluetooth")
@@ -146,6 +155,17 @@ struct LightPresentationTests {
         #expect(shown.alert == "Can't reach Desk lamp. Close the Hue app on your phone and try again.")
         #expect(light(.unreachable, displayed: nil).stage == .message(.unreachable))
         #expect(light(.unreachable, displayed: nil).controlled == nil)
+    }
+
+    @Test func theLastStateSeenIsTentativeUntilTheBulbReportsAgain() {
+        let refreshing = Presentation(
+            bluetooth: .on,
+            target: .init(
+                id: .light(BulbID(UUID())),
+                members: [.init(name: "Desk lamp", connection: .connecting, isUnconfirmed: true)], displayed: state))
+        #expect(refreshing.stage == .controls(state), "the controls left the screen while reconnecting")
+        #expect(refreshing.isTentative)
+        #expect(!light(.connected, displayed: state).isTentative)
     }
 
     @Test func aLightThatNeedsPairingShowsThePairingStepsAndNoHint() {
