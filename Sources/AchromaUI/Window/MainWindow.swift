@@ -162,14 +162,18 @@ struct MainWindow: View {
                 }
                 .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: target.id)
             } else {
-                Orb(look: look, size: StageOrb.size, name: name) { store.target?.togglePower() }
+                Orb(look: look, size: StageOrb.size, name: name, unconfirmed: store.target?.isUnconfirmed == true) {
+                    store.target?.togglePower()
+                }
             }
             VStack(spacing: 0) {
-                Text(store.target.map { Describe.target($0, state) } ?? Describe.light(state))
+                let summary = store.target.map { Describe.target($0, state) } ?? Describe.light(state)
+                Text(summary)
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.secondary)
                     .padding(.top, 22)
                     .contentTransition(.opacity)
+                    .accessibilityLabel(Describe.value(summary, unconfirmed: store.target?.isUnconfirmed == true))
                 ModePicker(selection: $mode, compact: false)
                     .frame(maxWidth: 220)
                     .padding(.top, 20)

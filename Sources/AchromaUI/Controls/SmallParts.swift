@@ -86,6 +86,7 @@ struct PowerSwitch: View {
     let isOn: Bool
     let look: LightLook
     var label = "Power"
+    var unconfirmed = false
     let action: () -> Void
 
     var body: some View {
@@ -100,7 +101,7 @@ struct PowerSwitch: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityValue(Describe.value(isOn ? "On" : "Off", unconfirmed: unconfirmed))
     }
 }
 

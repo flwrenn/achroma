@@ -97,7 +97,7 @@ struct LightsSidebar: View {
         }
         .buttonStyle(HoverRow(selected: selected))
         .accessibilityLabel(target.name)
-        .accessibilityValue(status)
+        .accessibilityValue(Describe.value(status, unconfirmed: target.isUnconfirmed))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
             if case let .light(bulb) = target.id {

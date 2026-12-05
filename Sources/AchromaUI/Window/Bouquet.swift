@@ -82,6 +82,8 @@ struct StageOrb: View {
         }
         .buttonStyle(OrbPressStyle())
         .reportsOrbCenter()
-        .accessibilityLabel("Turn \(target.name) \(target.displayed?.isOn == true ? "off" : "on")")
+        .accessibilityLabel(
+            Describe.powerAction(
+                target.name, isOn: target.displayed?.isOn == true, unconfirmed: target.isUnconfirmed))
     }
 }

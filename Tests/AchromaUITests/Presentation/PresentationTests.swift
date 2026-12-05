@@ -168,6 +168,15 @@ struct LightPresentationTests {
         #expect(!light(.connected, displayed: state).isTentative)
     }
 
+    @Test func voiceOverHearsThatAGreyedOutStateIsNotConfirmed() {
+        #expect(Describe.value("On", unconfirmed: true) == "On, not yet confirmed")
+        #expect(Describe.value("On", unconfirmed: false) == "On")
+        #expect(Describe.powerAction("Desk lamp", isOn: true, unconfirmed: false) == "Turn Desk lamp off")
+        #expect(
+            Describe.powerAction("Desk lamp", isOn: true, unconfirmed: true) == "Switch Desk lamp on or off",
+            "promised to turn off a lamp whose press the bulb's report decides")
+    }
+
     @Test func aLightThatNeedsPairingShowsThePairingStepsAndNoHint() {
         let shown = light(.needsPairing, displayed: state)
         #expect(shown.status == "Not paired")

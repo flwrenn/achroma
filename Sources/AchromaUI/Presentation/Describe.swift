@@ -16,6 +16,16 @@ enum Describe {
         return "\(target.onCount) of \(target.lights.count) on"
     }
 
+    /// What VoiceOver reads for a value drawn greyed out, so the last state seen is not taken for the bulb's.
+    static func value(_ value: String, unconfirmed: Bool) -> String {
+        unconfirmed ? "\(value), not yet confirmed" : value
+    }
+
+    /// What a power control does. While unconfirmed, a press is decided by the bulb's report, not the state shown.
+    static func powerAction(_ name: String, isOn: Bool, unconfirmed: Bool) -> String {
+        unconfirmed ? "Switch \(name) on or off" : "Turn \(name) \(isOn ? "off" : "on")"
+    }
+
     static func color(_ color: LightColor) -> String {
         switch color {
         case let .white(mireds):

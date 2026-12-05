@@ -99,6 +99,7 @@ struct Orb: View {
     let look: LightLook
     let size: CGFloat
     let name: String
+    var unconfirmed = false
     let action: () -> Void
 
     var body: some View {
@@ -107,7 +108,7 @@ struct Orb: View {
         }
         .buttonStyle(OrbPressStyle())
         .reportsOrbCenter()
-        .accessibilityLabel(look.isOn ? "Turn \(name) off" : "Turn \(name) on")
+        .accessibilityLabel(Describe.powerAction(name, isOn: look.isOn, unconfirmed: unconfirmed))
     }
 }
 
