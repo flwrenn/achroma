@@ -44,6 +44,18 @@ struct TwoLightsTests {
 
     // MARK: Each light on its own
 
+    @Test func aLightThatAlreadyNeededPairingDoesNotStopChecksForTheOthers() async {
+        link.send(.disconnected(b, .notPaired))
+        await eventually { second.connection == .needsPairing }
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
+        await eventually { first.connection == .idle }
+
+        store.checkReleasedLights()
+        #expect(first.connection == .connecting, "a light unpaired before the release stopped every check")
+    }
+
     @Test func bothLightsConnectAndAnIntentToOneWritesOnlyToThatBulb() async {
         #expect(link.connects == [a, b])
         #expect(first.connection == .connected)

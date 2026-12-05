@@ -485,6 +485,20 @@ struct LightStoreTests {
         #expect(link.connects == [bulb, bulb], "a background check could raise the pairing prompt again")
     }
 
+    @Test func aCheckDoesNotSendAnIntentLeftQueuedByAFailedConnect() async {
+        await releaseAndSwitchOffElsewhere()
+        light.setPower(true)
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { light.connection == .unreachable }
+
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        sleeper.fire(LightStore.checkInterval)
+        await eventually { light.connection == .connecting }
+        link.send(.connected(bulb))
+        await eventually { link.disconnects == [bulb, bulb] }
+        #expect(link.writes.isEmpty, "a check replayed a command over a change made in the Hue app")
+    }
+
     @Test func checkingNowReachesOnlyAReleasedStore() async {
         store.checkReleasedLights()
         #expect(link.connects == [bulb])
