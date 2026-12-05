@@ -39,7 +39,7 @@ public final class Light: Identifiable {
             }
             // No report is coming, so a held toggle must not fire on some later connection.
             if !connection.awaitsReport { heldPowerToggle = false }
-            connectionChanged()
+            connectionChanged(connection)
         }
     }
     /// The last state the bulb sent.
@@ -77,7 +77,7 @@ public final class Light: Identifiable {
     /// `nil` once the store forgot this light, so a reference something still holds cannot reach the bulb again.
     private var link: (any BulbLink)?
     private let sleep: @Sendable (Duration) async throws -> Void
-    private let connectionChanged: () -> Void
+    private let connectionChanged: (Connection) -> Void
 
     /// Intents collected while a write is in flight, sent as one write when it finishes.
     private var pending: LightPatch?
@@ -100,7 +100,7 @@ public final class Light: Identifiable {
         name: String?,
         link: any BulbLink,
         sleep: @escaping @Sendable (Duration) async throws -> Void,
-        connectionChanged: @escaping () -> Void
+        connectionChanged: @escaping (Connection) -> Void
     ) {
         self.id = id
         self.name = name
@@ -315,7 +315,9 @@ public final class Light: Identifiable {
 
     func linkConnected() {
         connection = .connected
-        flush()
+        // A check only reads. Intents left queued by a failed connect wait for the app or a new intent, rather
+        // than overwriting what the Hue app set since.
+        if !releaseAfterReading { flush() }
         Task { await readState() }
     }
 

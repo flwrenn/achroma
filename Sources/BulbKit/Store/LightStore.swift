@@ -146,10 +146,10 @@ public final class LightStore {
         }
     }
 
-    private func connectionChanged() {
+    private func connectionChanged(_ connection: Connection) {
         // A check that meets an unpaired bulb would raise the pairing prompt again on every later check, with no
         // window open to explain it.
-        if released, lights.contains(where: { $0.connection == .needsPairing }) { checksStopped = true }
+        if released, connection == .needsPairing { checksStopped = true }
         updateScanning()
     }
 
@@ -162,7 +162,7 @@ public final class LightStore {
     private func light(_ bulb: BulbID) -> Light? { lights.first { $0.id == bulb } }
 
     private func makeLight(_ bulb: BulbID, name: String?) -> Light {
-        Light(id: bulb, name: name, link: link, sleep: sleep) { [weak self] in self?.connectionChanged() }
+        Light(id: bulb, name: name, link: link, sleep: sleep) { [weak self] in self?.connectionChanged($0) }
     }
 
     /// The link scans exactly when told. Scanning finds bulbs to add and lights that are not connected, and stops
