@@ -70,6 +70,8 @@ public final class Light: Identifiable {
     public var isSettled: Bool { inFlight == nil && pending == nil && target.isEmpty && !heldPowerToggle }
 
     public static let targetTimeout: Duration = .seconds(2)
+    /// The longest a check made while the app is closed holds the bulb from the phone.
+    static let checkDeadline: Duration = .seconds(10)
 
     /// On, or asked to be. A light told to turn on before its first state counts, so what follows the power reaches it.
     var isHeadedOn: Bool { (target.isOn ?? reported?.isOn ?? false) != heldPowerToggle }

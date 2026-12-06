@@ -542,6 +542,51 @@ struct LightStoreTests {
         link.answerReads()
     }
 
+    @Test func aFailedCheckLeavesTheLightIdleAndItsStateUnconfirmed() async {
+        await releaseAndSwitchOffElsewhere()
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        sleeper.fire(LightStore.checkInterval)
+        await eventually { light.connection == .connecting }
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { light.connection != .connecting }
+        #expect(light.connection == .idle, "a reopened panel showed Can't reach before reconnecting")
+        #expect(light.isUnconfirmed, "a reopened panel showed the old state in full color")
+    }
+
+    @Test func aCheckLetsGoOfABulbThatNeverAnswersTheRead() async {
+        await releaseAndSwitchOffElsewhere()
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        link.holdReads = true
+        sleeper.fire(LightStore.checkInterval)
+        await eventually { light.connection == .connecting }
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 }
+
+        await eventually { sleeper.isWaiting(for: Light.checkDeadline) }
+        sleeper.fire(Light.checkDeadline)
+        await eventually { link.disconnects == [bulb, bulb] }
+        #expect(light.connection == .idle, "the check held the bulb from the phone")
+        link.answerReads()
+    }
+
+    @Test func aCheckDeadlineLeavesAConnectionTheAppTookOver() async {
+        await releaseAndSwitchOffElsewhere()
+        await eventually { sleeper.isWaiting(for: LightStore.checkInterval) }
+        link.holdReads = true
+        sleeper.fire(LightStore.checkInterval)
+        await eventually { light.connection == .connecting }
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 }
+        store.setInUse(true)
+
+        await eventually { sleeper.isWaiting(for: Light.checkDeadline) }
+        sleeper.fire(Light.checkDeadline)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.disconnects == [bulb])
+        #expect(light.connection == .connected)
+        link.answerReads()
+    }
+
     @Test func checkingNowReachesOnlyAReleasedStore() async {
         store.checkReleasedLights()
         #expect(link.connects == [bulb])

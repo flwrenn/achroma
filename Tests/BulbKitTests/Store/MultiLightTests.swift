@@ -56,6 +56,21 @@ struct TwoLightsTests {
         #expect(first.connection == .connecting, "a light unpaired before the release stopped every check")
     }
 
+    @Test func aLightWithNoStateYetIsCheckedAtTheRelease() async {
+        let link = FakeLink()
+        let sleeper = sleeper
+        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        // A login start: nothing on screen, so the lights stand by when Bluetooth comes on.
+        store.setInUse(false)
+        let light = store.add(a)
+        link.send(.bluetooth(.on))
+        await eventually { light.connection == .idle }
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
+        await eventually { light.connection == .connecting }
+        #expect(link.connects == [a], "the menu bar showed off for the first five minutes after login")
+    }
+
     @Test func aLightKnownToNeedPairingIsNotCheckedAfterTheReleaseClearsIt() async {
         link.readFailure = .notPaired
         second.retry()
