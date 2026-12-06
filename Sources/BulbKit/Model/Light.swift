@@ -98,6 +98,8 @@ public final class Light: Identifiable {
     private var releaseAfterReading = false
     /// Counts connects, so a read or a check deadline acts only on the connection that started it.
     private var connectToken = 0
+    /// The app opening or an intent took a check's connection over, so its deadline leaves the connection up.
+    private var checkTakenOver = false
 
     init(
         id: BulbID,
@@ -155,6 +157,7 @@ public final class Light: Identifiable {
 
     private func enqueue(_ patch: LightPatch) {
         releaseAfterReading = false
+        checkTakenOver = true
         // A later scene or power change says outright what the light should be, so it replaces a held toggle.
         if patch.isOn != nil { heldPowerToggle = false }
         for field in patch.movedFields { expiryTokens[field] = nil }
@@ -280,13 +283,18 @@ public final class Light: Identifiable {
         switch connection {
         case .idle, .unreachable:
             releaseAfterReading = true
+            checkTakenOver = false
             connect()
             let token = connectToken
-            // A read the bulb never answers would hold it from the phone for as long as the link stays up.
+            // A read the bulb never answers, or a stale drop from an older session that cleared the flag above,
+            // would otherwise hold the bulb from the phone for as long as the link stays up.
             Task { [weak self, sleep] in
                 try? await sleep(Self.checkDeadline)
-                guard let self, self.connectToken == token, self.releaseAfterReading else { return }
-                self.release()
+                guard let self, self.connectToken == token, !self.checkTakenOver else { return }
+                switch self.connection {
+                case .connecting, .connected: self.release()
+                case .waitingForBluetooth, .needsPairing, .unreachable, .idle: break
+                }
             }
         case .waitingForBluetooth, .connecting, .connected, .needsPairing: break
         }
@@ -296,6 +304,7 @@ public final class Light: Identifiable {
         // Something wants this light connected: the app opened or an intent arrived, so a check keeps the link.
         let checking = releaseAfterReading
         releaseAfterReading = false
+        checkTakenOver = true
         switch connection {
         case .idle, .unreachable: connect()
         // The check skipped what was queued when it connected, and the connection is the app's now.
