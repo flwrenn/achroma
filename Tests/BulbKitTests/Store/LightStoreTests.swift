@@ -661,6 +661,8 @@ struct LightStoreTests {
         link.send(.bluetooth(.on))
         await eventually { store.bluetooth == .on }
         let light = store.add(bulb)
+        // The stale read waits, so only the deadline can let go.
+        link.holdReads = true
         light.release()
         light.check()
         light.linkConnected()
@@ -701,6 +703,37 @@ struct LightStoreTests {
         link.send(.connected(bulb))
         await eventually { link.disconnects.count == 2 }
         #expect(link.writes == [hex("02010a")], "the check sent a command queued before the app closed")
+    }
+
+    @Test func aWriteFailedAfterTheOldDropDoesNotReconnectOverTheCheck() async {
+        let link = FakeLink()
+        let sleeper = sleeper
+        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        link.send(.bluetooth(.on))
+        await eventually { store.bluetooth == .on }
+        let light = store.add(bulb)
+        link.holdReads = true
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 }
+        light.setBrightness(Brightness(raw: 10)!)
+        await eventually { link.writesWaiting == 1 }
+        light.setBrightness(Brightness(raw: 20)!)
+
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
+        await eventually { link.connects == [bulb, bulb] }
+        // The old link's drop is handled before its failed write resumes.
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { light.connection == .idle }
+        link.completeWrite(throwing: .unreachable)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects == [bulb, bulb], "the failed write reconnected and voided the check's deadline")
+
+        await eventually { sleeper.isWaiting(for: Light.checkDeadline) }
+        sleeper.fire(Light.checkDeadline)
+        await eventually { link.disconnects.count == 2 }
+        #expect(link.writes == [hex("02010a")])
     }
 
     @Test func checkingNowReachesOnlyAReleasedStore() async {
