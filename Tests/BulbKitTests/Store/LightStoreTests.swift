@@ -633,6 +633,30 @@ struct LightStoreTests {
         #expect(light.connection == .connecting)
     }
 
+    @Test func aCheckFooledByTheOldSessionsEventsStillLetsGoAtItsDeadline() async {
+        let link = FakeLink()
+        let sleeper = sleeper
+        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        link.send(.bluetooth(.on))
+        await eventually { store.bluetooth == .on }
+        let light = store.add(bulb)
+        link.readFailure = .unreachable
+        // The release and its check run before the store handles the old session's queued ready and drop.
+        light.release()
+        light.check()
+        light.linkConnected()
+        light.linkDisconnected(nil)
+        // The check's own session comes up.
+        light.linkConnected()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(light.connection == .connected)
+
+        await eventually { sleeper.isWaiting(for: Light.checkDeadline) }
+        sleeper.fire(Light.checkDeadline)
+        await eventually { link.disconnects == [bulb, bulb] }
+        #expect(light.connection == .idle, "the check held the bulb from the phone with the app closed")
+    }
+
     @Test func checkingNowReachesOnlyAReleasedStore() async {
         store.checkReleasedLights()
         #expect(link.connects == [bulb])
