@@ -237,15 +237,17 @@ public final class Light: Identifiable {
         if let requested { setPower(!requested.isOn) }
     }
 
-    private func readState() async {
-        let token = connectToken
+    /// - Parameter token: `connectToken` when the connection came up. A release and a new check can land before
+    ///   this runs or while it waits, and that later connection is not this read's to decide or end.
+    private func readState(_ token: Int) async {
         defer {
-            // A read the release cut off finishes after a later check may have connected. That check is not its own.
             if releaseAfterReading, connectToken == token { release() }
         }
+        guard connectToken == token else { return }
         do {
             guard let data = try await link?.readState(of: id) else { return }
             let state = try HueCodec.decodeState(data)
+            guard connectToken == token else { return }
             linkLog.notice("\(self.id, privacy: .public) reports \(state.isOn ? "on" : "off", privacy: .public)")
             receive(state)
         } catch {
@@ -336,7 +338,8 @@ public final class Light: Identifiable {
         // A check only reads. Intents left queued by a failed connect wait for the app or a new intent, rather
         // than overwriting what the Hue app set since.
         if !releaseAfterReading { flush() }
-        Task { await readState() }
+        let token = connectToken
+        Task { await readState(token) }
     }
 
     func linkNotified(_ data: Data) {
