@@ -165,7 +165,10 @@ public final class Light: Identifiable {
     }
 
     private func flush() {
-        guard inFlight == nil, let patch = pending, let link else { return }
+        // A check only reads: intents left queued wait for the app or a new intent, rather than overwriting what the
+        // Hue app set since. Whatever calls this, a check's connection neither carries the queue nor gets replaced
+        // by a reconnect for it, which would also void the check's deadline.
+        guard !checkOwnsConnection, inFlight == nil, let patch = pending, let link else { return }
         guard connection == .connected else {
             reconnectIfDropped()
             return
@@ -344,9 +347,7 @@ public final class Light: Identifiable {
 
     func linkConnected() {
         connection = .connected
-        // A check only reads. Intents left queued by a failed connect wait for the app or a new intent, rather
-        // than overwriting what the Hue app set since.
-        if !checkOwnsConnection { flush() }
+        flush()
         let token = connectToken
         Task { await readState(token) }
     }
@@ -368,8 +369,8 @@ public final class Light: Identifiable {
         case .unreachable, .other: connection = checking ? .idle : .unreachable
         }
         // Intents queued behind a write that the drop failed reconnect here. A failed connect must not, or it
-        // would retry forever, and a check must not, or it would send them.
-        if wasConnected, !checking { flush() }
+        // would retry forever.
+        if wasConnected { flush() }
     }
 }
 
