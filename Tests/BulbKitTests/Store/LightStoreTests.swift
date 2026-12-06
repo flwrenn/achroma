@@ -26,23 +26,23 @@ final class FakeLink: BulbLink {
     /// As `CoreBluetoothLink.end` does, a requested disconnect fails the reads still waiting.
     func disconnect(_ bulb: BulbID) {
         disconnects.append(bulb)
-        for waiter in readWaiters { waiter.resume(returning: true) }
-        readWaiters = []
+        for waiter in readWaiters where waiter.bulb == bulb { waiter.continuation.resume(returning: true) }
+        readWaiters.removeAll { $0.bulb == bulb }
     }
     func setScanning(_ wanted: Bool) { scanning = wanted }
     var readFailure: LinkError?
     /// While true, reads wait for `answerReads()`.
     var holdReads = false
     /// Each resumes with whether the read failed.
-    private var readWaiters: [CheckedContinuation<Bool, Never>] = []
+    private var readWaiters: [(bulb: BulbID, continuation: CheckedContinuation<Bool, Never>)] = []
     func answerReads() {
         holdReads = false
-        for waiter in readWaiters { waiter.resume(returning: false) }
+        for waiter in readWaiters { waiter.continuation.resume(returning: false) }
         readWaiters = []
     }
     var readsWaiting: Int { readWaiters.count }
     func readState(of bulb: BulbID) async throws -> Data {
-        if holdReads, await withCheckedContinuation({ readWaiters.append($0) }) { throw LinkError.unreachable }
+        if holdReads, await withCheckedContinuation({ readWaiters.append((bulb, $0)) }) { throw LinkError.unreachable }
         if let readFailure { throw readFailure }
         return stateToRead
     }
@@ -612,6 +612,24 @@ struct LightStoreTests {
         link.send(.disconnected(bulb, nil))
         for _ in 0..<50 { await Task.yield() }
         #expect(link.disconnects == [bulb], "the cut-off read ended the new check before it could read")
+        #expect(light.connection == .connecting)
+    }
+
+    @Test func aReadScheduledBeforeTheReleaseDoesNotEndTheCheckThatFollows() async {
+        let link = FakeLink()
+        let sleeper = sleeper
+        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        link.send(.bluetooth(.on))
+        await eventually { store.bluetooth == .on }
+        let light = store.add(bulb)
+        // The release and its check land on the main actor after the connect scheduled its read, before it runs.
+        // The new session is not ready, so the link refuses the read, as CoreBluetoothLink does.
+        link.readFailure = .unreachable
+        light.linkConnected()
+        light.release()
+        light.check()
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.disconnects == [bulb], "the old connection's read ended the new check")
         #expect(light.connection == .connecting)
     }
 
