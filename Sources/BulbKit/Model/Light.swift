@@ -96,8 +96,8 @@ public final class Light: Identifiable {
     private var heldPowerToggle = false
     /// This connection is a check made while the app is closed, so it ends once the first read does.
     private var releaseAfterReading = false
-    /// Tells a check's deadline from a later check's.
-    private var checkToken = 0
+    /// Counts connects, so a read or a check deadline acts only on the connection that started it.
+    private var connectToken = 0
 
     init(
         id: BulbID,
@@ -238,8 +238,10 @@ public final class Light: Identifiable {
     }
 
     private func readState() async {
+        let token = connectToken
         defer {
-            if releaseAfterReading { release() }
+            // A read the release cut off finishes after a later check may have connected. That check is not its own.
+            if releaseAfterReading, connectToken == token { release() }
         }
         do {
             guard let data = try await link?.readState(of: id) else { return }
@@ -249,6 +251,7 @@ public final class Light: Identifiable {
         } catch {
             linkLog.notice(
                 "\(self.id, privacy: .public) first read failed: \(String(describing: error), privacy: .public)")
+            guard connectToken == token else { return }
             if error as? LinkError == .notPaired {
                 if connection != .waitingForBluetooth { connection = .needsPairing }
                 return
@@ -264,6 +267,7 @@ public final class Light: Identifiable {
     /// The store calls this only while Bluetooth is on. Before that, the link has nothing to connect with.
     func connect() {
         guard let link else { return }
+        connectToken += 1
         connection = .connecting
         link.connect(id)
     }
@@ -274,13 +278,12 @@ public final class Light: Identifiable {
         switch connection {
         case .idle, .unreachable:
             releaseAfterReading = true
-            checkToken += 1
-            let token = checkToken
             connect()
+            let token = connectToken
             // A read the bulb never answers would hold it from the phone for as long as the link stays up.
             Task { [weak self, sleep] in
                 try? await sleep(Self.checkDeadline)
-                guard let self, self.checkToken == token, self.releaseAfterReading else { return }
+                guard let self, self.connectToken == token, self.releaseAfterReading else { return }
                 self.release()
             }
         case .waitingForBluetooth, .connecting, .connected, .needsPairing: break
