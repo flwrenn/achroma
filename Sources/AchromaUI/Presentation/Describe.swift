@@ -21,6 +21,13 @@ enum Describe {
         unconfirmed ? "\(value), not yet confirmed" : value
     }
 
+    /// What VoiceOver reads for a row the state on screen selects. While that state is unconfirmed the row is not
+    /// marked selected, and says it was the last one seen instead.
+    static func selection(_ value: String, _ selected: Bool, unconfirmed: Bool) -> String {
+        guard selected, unconfirmed else { return value }
+        return [value, "last seen, not yet confirmed"].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     /// What a power control does. While unconfirmed, a press is decided by the bulb's report, not the state shown.
     static func powerAction(_ name: String, isOn: Bool, unconfirmed: Bool) -> String {
         unconfirmed ? "Switch \(name) on or off" : "Turn \(name) \(isOn ? "off" : "on")"

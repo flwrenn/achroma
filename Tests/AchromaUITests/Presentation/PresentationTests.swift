@@ -177,6 +177,13 @@ struct LightPresentationTests {
             "promised to turn off a lamp whose press the bulb's report decides")
     }
 
+    @Test func aRowSelectedByAnUnconfirmedStateSaysItWasOnlyLastSeen() {
+        #expect(Describe.selection("50%, warm", true, unconfirmed: true) == "50%, warm, last seen, not yet confirmed")
+        #expect(Describe.selection("", true, unconfirmed: true) == "last seen, not yet confirmed")
+        #expect(Describe.selection("50%, warm", true, unconfirmed: false) == "50%, warm")
+        #expect(Describe.selection("50%, warm", false, unconfirmed: true) == "50%, warm")
+    }
+
     @Test func aLightThatNeedsPairingShowsThePairingStepsAndNoHint() {
         let shown = light(.needsPairing, displayed: state)
         #expect(shown.status == "Not paired")

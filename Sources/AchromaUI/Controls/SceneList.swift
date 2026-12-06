@@ -25,6 +25,7 @@ struct SceneList: View {
     let compact: Bool
     let isShown: (LightScene) -> Bool
     let apply: (LightScene) -> Void
+    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     var body: some View {
         VStack(spacing: 0) {
@@ -53,8 +54,8 @@ struct SceneList: View {
                 }
                 .buttonStyle(HoverRow())
                 .accessibilityLabel(scene.name)
-                .accessibilityValue(Describe.scene(scene.patch))
-                .accessibilityAddTraits(shown ? .isSelected : [])
+                .accessibilityValue(Describe.selection(Describe.scene(scene.patch), shown, unconfirmed: unconfirmed))
+                .accessibilityAddTraits(shown && !unconfirmed ? .isSelected : [])
             }
         }
     }
@@ -66,6 +67,7 @@ struct EffectsSection: View {
     let compact: Bool
     let toggle: (Effect) -> Void
     let setSpeed: (RunningEffect, UInt8) -> Void
+    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -89,7 +91,8 @@ struct EffectsSection: View {
                     }
                     .buttonStyle(HoverRow())
                     .accessibilityLabel(effect.name)
-                    .accessibilityAddTraits(running ? .isSelected : [])
+                    .accessibilityValue(Describe.selection("", running, unconfirmed: unconfirmed))
+                    .accessibilityAddTraits(running && !unconfirmed ? .isSelected : [])
                 }
             }
             if let running = state.effect {
