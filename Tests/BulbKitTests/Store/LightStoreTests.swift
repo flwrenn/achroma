@@ -657,6 +657,55 @@ struct LightStoreTests {
         #expect(light.connection == .idle, "the check held the bulb from the phone with the app closed")
     }
 
+    @Test func aCheckFooledByTheOldSessionsEventsIsCancelledAtItsDeadlineBeforeItConnects() async {
+        let link = FakeLink()
+        let sleeper = sleeper
+        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        link.send(.bluetooth(.on))
+        await eventually { store.bluetooth == .on }
+        let light = store.add(bulb)
+        light.release()
+        light.check()
+        light.linkConnected()
+        light.linkDisconnected(nil)
+        #expect(light.connection == .idle)
+
+        // The check's own session is still on its way when the deadline comes.
+        await eventually { sleeper.isWaiting(for: Light.checkDeadline) }
+        sleeper.fire(Light.checkDeadline)
+        await eventually { link.disconnects.count == 2 }
+        #expect(link.disconnects == [bulb, bulb], "the pending session could connect later and hold the bulb")
+    }
+
+    @Test func aWriteTheReleaseFailedDoesNotTakeTheCheckOver() async {
+        let link = FakeLink()
+        let sleeper = sleeper
+        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        link.send(.bluetooth(.on))
+        await eventually { store.bluetooth == .on }
+        let light = store.add(bulb)
+        link.holdReads = true
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 }
+        light.setBrightness(Brightness(raw: 10)!)
+        await eventually { link.writesWaiting == 1 }
+        light.setBrightness(Brightness(raw: 20)!)
+
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
+        await eventually { link.connects == [bulb, bulb] }
+        link.holdReads = false
+        // The release's disconnect fails the write in flight, as CoreBluetoothLink.end does.
+        link.completeWrite(throwing: .unreachable)
+        for _ in 0..<50 { await Task.yield() }
+
+        link.send(.disconnected(bulb, nil))
+        link.send(.connected(bulb))
+        await eventually { link.disconnects.count == 2 }
+        #expect(link.writes == [hex("02010a")], "the check sent a command queued before the app closed")
+    }
+
     @Test func checkingNowReachesOnlyAReleasedStore() async {
         store.checkReleasedLights()
         #expect(link.connects == [bulb])
