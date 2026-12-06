@@ -10,6 +10,7 @@ struct ColorWheel: View {
     var showsKnob = true
     let onChange: (HueSaturation) -> Void
     @State private var dragging: HueSaturation?
+    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     var body: some View {
         let shown = dragging ?? point
@@ -61,7 +62,9 @@ struct ColorWheel: View {
         }
         .accessibilityElement()
         .accessibilityLabel("Color")
-        .accessibilityValue("\(Describe.name(shown)), saturation \(Int(shown.saturation * 100))%")
+        .accessibilityValue(
+            Describe.value(
+                "\(Describe.name(shown)), saturation \(Int(shown.saturation * 100))%", unconfirmed: unconfirmed))
     }
 }
 
@@ -130,6 +133,7 @@ struct TemperatureDisc: View {
     @Binding var lateral: Double
     let onChange: (LightColor) -> Void
     @State private var dragging: CGPoint?
+    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     /// The share of the diameter each pole band takes.
     static let poleBand = 0.07
@@ -176,7 +180,7 @@ struct TemperatureDisc: View {
         .onKeyPress(keys: [.downArrow, .leftArrow]) { _ in step(-0.02) }
         .accessibilityElement()
         .accessibilityLabel("Color temperature")
-        .accessibilityValue(Describe.color(state.color))
+        .accessibilityValue(Describe.value(Describe.color(state.color), unconfirmed: unconfirmed))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: _ = step(0.05)

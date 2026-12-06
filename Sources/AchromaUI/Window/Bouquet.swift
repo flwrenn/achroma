@@ -73,6 +73,7 @@ struct StageOrb: View {
     static let size: CGFloat = 132
 
     let target: LightTarget
+    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     var body: some View {
         Button {
@@ -84,6 +85,6 @@ struct StageOrb: View {
         .reportsOrbCenter()
         .accessibilityLabel(
             Describe.powerAction(
-                target.name, isOn: target.displayed?.isOn == true, unconfirmed: target.isUnconfirmed))
+                target.name, isOn: target.displayed?.isOn == true, unconfirmed: unconfirmed))
     }
 }

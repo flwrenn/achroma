@@ -59,11 +59,17 @@ struct StatusLabel: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Set by `tentative(_:)`, so each control inside tells VoiceOver its value is not yet confirmed.
+    @Entry var showsUnconfirmedState = false
+}
+
 extension View {
     /// Greys out controls that show the last state seen, so it does not read as the bulb's until it reports. They
     /// stay live: a press is held until the report decides it.
     func tentative(_ isTentative: Bool) -> some View {
-        saturation(isTentative ? 0 : 1)
+        environment(\.showsUnconfirmedState, isTentative)
+            .saturation(isTentative ? 0 : 1)
             .opacity(isTentative ? 0.45 : 1)
             // Greys out at once, so a stale state never shows in full color, and eases back once confirmed.
             .animation(isTentative ? nil : .easeOut(duration: 0.25), value: isTentative)
@@ -86,8 +92,8 @@ struct PowerSwitch: View {
     let isOn: Bool
     let look: LightLook
     var label = "Power"
-    var unconfirmed = false
     let action: () -> Void
+    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     var body: some View {
         Button(action: action) {

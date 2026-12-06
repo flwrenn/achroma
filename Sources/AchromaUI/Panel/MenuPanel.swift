@@ -77,12 +77,12 @@ struct MenuPanel: View {
                 Theme.hairline.frame(height: 1).padding(.top, 8)
             } else {
                 HStack(spacing: 11) {
-                    Orb(look: look, size: 32, name: name, unconfirmed: tentative) { store.target?.togglePower() }
+                    Orb(look: look, size: 32, name: name) { store.target?.togglePower() }
                     Text(name)
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    PowerSwitch(isOn: state.isOn, look: look, unconfirmed: tentative) { store.target?.togglePower() }
+                    PowerSwitch(isOn: state.isOn, look: look) { store.target?.togglePower() }
                 }
                 .tentative(tentative)
             }
@@ -159,9 +159,7 @@ struct MenuPanel: View {
                         Text(blocked).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                     } else {
                         LightTimeline(target: target) { look in
-                            PowerSwitch(
-                                isOn: look.isOn, look: look, label: target.name, unconfirmed: target.isUnconfirmed
-                            ) { target.togglePower() }
+                            PowerSwitch(isOn: look.isOn, look: look, label: target.name) { target.togglePower() }
                         }
                     }
                 }

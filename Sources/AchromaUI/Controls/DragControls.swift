@@ -12,6 +12,7 @@ struct DragTrack<Content: View>: View {
     let valueText: String
     let onChange: (Double) -> Void
     @ViewBuilder let content: (_ width: CGFloat) -> Content
+    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     var body: some View {
         GeometryReader { proxy in
@@ -30,7 +31,7 @@ struct DragTrack<Content: View>: View {
         .onKeyPress(.rightArrow) { step(0.02) }
         .accessibilityElement()
         .accessibilityLabel(label)
-        .accessibilityValue(valueText)
+        .accessibilityValue(Describe.value(valueText, unconfirmed: unconfirmed))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: _ = step(0.05)

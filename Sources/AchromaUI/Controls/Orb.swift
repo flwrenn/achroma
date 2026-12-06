@@ -99,8 +99,8 @@ struct Orb: View {
     let look: LightLook
     let size: CGFloat
     let name: String
-    var unconfirmed = false
     let action: () -> Void
+    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     var body: some View {
         Button(action: action) {

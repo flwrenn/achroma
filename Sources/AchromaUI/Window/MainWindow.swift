@@ -162,9 +162,7 @@ struct MainWindow: View {
                 }
                 .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: target.id)
             } else {
-                Orb(look: look, size: StageOrb.size, name: name, unconfirmed: store.target?.isUnconfirmed == true) {
-                    store.target?.togglePower()
-                }
+                Orb(look: look, size: StageOrb.size, name: name) { store.target?.togglePower() }
             }
             VStack(spacing: 0) {
                 let summary = store.target.map { Describe.target($0, state) } ?? Describe.light(state)
