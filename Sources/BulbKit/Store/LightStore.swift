@@ -115,7 +115,7 @@ public final class LightStore {
             released = false
             unpaired = []
             updateScanning()
-            for light in lights { light.reconnectIfDropped() }
+            for light in lights { light.takeOver() }
             return
         }
         let token = idleToken
