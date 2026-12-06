@@ -527,7 +527,7 @@ struct LightStoreTests {
     @Test func aDropDuringACheckDoesNotReconnectToSendAQueuedIntent() async {
         await checkConnectedWithAnIntentQueued()
         link.send(.disconnected(bulb, .unreachable))
-        await eventually { light.connection == .unreachable }
+        await eventually { light.connection == .idle }
         link.answerReads()
         for _ in 0..<50 { await Task.yield() }
         #expect(link.connects.count == 3, "the drop reconnected the check as an ordinary connection")

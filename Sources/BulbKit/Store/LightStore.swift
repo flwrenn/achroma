@@ -127,6 +127,8 @@ public final class LightStore {
             self.unpaired = Set(self.lights.filter { $0.connection == .needsPairing }.map(\.id))
             self.updateScanning()
             for light in self.lights { light.release() }
+            // After a login start no light has reported yet, and the icon would read off until the first check.
+            self.checkReleasedLights { $0.reported == nil }
             self.scheduleCheck(token)
         }
     }
@@ -135,9 +137,11 @@ public final class LightStore {
 
     /// While released, reads each light's state and lets go again, so the menu bar follows changes made elsewhere.
     /// The app also calls this on wake.
-    public func checkReleasedLights() {
+    public func checkReleasedLights() { checkReleasedLights { _ in true } }
+
+    private func checkReleasedLights(where wanted: (Light) -> Bool) {
         guard released, bluetooth == .on else { return }
-        for light in lights where !unpaired.contains(light.id) { light.check() }
+        for light in lights where wanted(light) && !unpaired.contains(light.id) { light.check() }
     }
 
     private func scheduleCheck(_ token: Int) {

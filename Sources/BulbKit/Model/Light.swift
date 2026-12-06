@@ -96,6 +96,8 @@ public final class Light: Identifiable {
     private var heldPowerToggle = false
     /// This connection is a check made while the app is closed, so it ends once the first read does.
     private var releaseAfterReading = false
+    /// Tells a check's deadline from a later check's.
+    private var checkToken = 0
 
     init(
         id: BulbID,
@@ -272,7 +274,15 @@ public final class Light: Identifiable {
         switch connection {
         case .idle, .unreachable:
             releaseAfterReading = true
+            checkToken += 1
+            let token = checkToken
             connect()
+            // A read the bulb never answers would hold it from the phone for as long as the link stays up.
+            Task { [weak self, sleep] in
+                try? await sleep(Self.checkDeadline)
+                guard let self, self.checkToken == token, self.releaseAfterReading else { return }
+                self.release()
+            }
         case .waitingForBluetooth, .connecting, .connected, .needsPairing: break
         }
     }
@@ -339,7 +349,8 @@ public final class Light: Identifiable {
             // the old link has closed, so stay connecting.
             if connection != .connecting { connection = .idle }
         case .notPaired: connection = .needsPairing
-        case .unreachable, .other: connection = .unreachable
+        // A failed check stays quiet: idle keeps the last state seen marked unconfirmed, and reopening reconnects.
+        case .unreachable, .other: connection = checking ? .idle : .unreachable
         }
         // Intents queued behind a write that the drop failed reconnect here. A failed connect must not, or it
         // would retry forever, and a check must not, or it would send them.

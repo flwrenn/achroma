@@ -26,7 +26,7 @@ Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.
 
 Closing Achroma's last window removes it from the app switcher. The menu bar item stays available. Choose **Open Achroma** in its panel to bring the window back. About 30 seconds after both the main window and panel are closed, Achroma lets go of every bulb so the phone's Hue app can reach them. Opening either one reconnects. While closed, Achroma checks each bulb every 5 minutes and when the Mac wakes, holding it for about 2 seconds, so the menu bar icon follows changes made from the phone. Until each bulb reports again, about a second, its controls are greyed out, because the phone may have changed it in the meantime.
 
-To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,). Started that way, Achroma sits in the menu bar without opening its window. It does not stay connected to the bulb until you open the panel or the window, but it checks each bulb every 5 minutes from about 30 seconds after login. Opening Achroma again from Finder or a launcher brings the window up.
+To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,). Started that way, Achroma sits in the menu bar without opening its window. It does not stay connected to the bulb until you open the panel or the window, but it checks each bulb about 30 seconds after login and every 5 minutes after that. Opening Achroma again from Finder or a launcher brings the window up.
 
 `achroma-cli` drives the bulb from a terminal without the UI. See [docs/architecture.md](docs/architecture.md).
 
