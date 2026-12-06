@@ -23,20 +23,26 @@ final class FakeLink: BulbLink {
         connects.append(bulb)
         if !powered { send(.disconnected(bulb, .unreachable)) }
     }
-    func disconnect(_ bulb: BulbID) { disconnects.append(bulb) }
+    /// As `CoreBluetoothLink.end` does, a requested disconnect fails the reads still waiting.
+    func disconnect(_ bulb: BulbID) {
+        disconnects.append(bulb)
+        for waiter in readWaiters { waiter.resume(returning: true) }
+        readWaiters = []
+    }
     func setScanning(_ wanted: Bool) { scanning = wanted }
     var readFailure: LinkError?
     /// While true, reads wait for `answerReads()`.
     var holdReads = false
-    private var readWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Each resumes with whether the read failed.
+    private var readWaiters: [CheckedContinuation<Bool, Never>] = []
     func answerReads() {
         holdReads = false
-        for waiter in readWaiters { waiter.resume() }
+        for waiter in readWaiters { waiter.resume(returning: false) }
         readWaiters = []
     }
     var readsWaiting: Int { readWaiters.count }
     func readState(of bulb: BulbID) async throws -> Data {
-        if holdReads { await withCheckedContinuation { readWaiters.append($0) } }
+        if holdReads, await withCheckedContinuation({ readWaiters.append($0) }) { throw LinkError.unreachable }
         if let readFailure { throw readFailure }
         return stateToRead
     }
@@ -585,6 +591,28 @@ struct LightStoreTests {
         #expect(link.disconnects == [bulb])
         #expect(light.connection == .connected)
         link.answerReads()
+    }
+
+    @Test func aReadCutOffByTheReleaseDoesNotEndTheCheckThatFollows() async {
+        let link = FakeLink()
+        let sleeper = sleeper
+        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
+        link.send(.bluetooth(.on))
+        await eventually { store.bluetooth == .on }
+        let light = store.add(bulb)
+        link.holdReads = true
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 }
+
+        // Closed before the bulb answered: the release fails that read and checks the light, which never reported.
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
+        await eventually { link.connects == [bulb, bulb] }
+        link.send(.disconnected(bulb, nil))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.disconnects == [bulb], "the cut-off read ended the new check before it could read")
+        #expect(light.connection == .connecting)
     }
 
     @Test func checkingNowReachesOnlyAReleasedStore() async {
