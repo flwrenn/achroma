@@ -52,4 +52,18 @@ struct BluetoothStartupTests {
         link.send(.bluetooth(.on))
         await eventually { link.connects == [bulb, bulb] }
     }
+
+    /// A login start: nothing is on screen, so the light stands by until the panel or the window opens, even when
+    /// the scan that runs until the idle release sees its bulb.
+    @Test func aLightStandingByAtLaunchIsNotConnectedOnSight() async {
+        let store = LightStore(link: link, defaults: nil)
+        store.add(bulb)
+        store.setInUse(false)
+        link.send(.bluetooth(.on))
+        await eventually { store.lights[0].connection == .idle }
+
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { !store.discovered.isEmpty }
+        #expect(link.connects.isEmpty)
+    }
 }

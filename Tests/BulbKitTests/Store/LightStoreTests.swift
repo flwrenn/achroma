@@ -321,6 +321,43 @@ struct LightStoreTests {
         #expect(link.writes.last == hex("02015d"))
     }
 
+    /// Switched off at the wall and on again, the bulb drops and then advertises. Scanning is on while it is gone, so
+    /// seeing it is the sign it is back.
+    @Test func aDroppedLightReconnectsWhenTheBulbIsSeenAgain() async {
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        #expect(link.scanning)
+
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { light.connection == .connecting }
+        #expect(link.connects == [bulb, bulb], "the light stayed unreachable until the user pressed Try again")
+        link.send(.connected(bulb))
+        await eventually { light.connection == .connected }
+    }
+
+    @Test func aLightIsNotReconnectedOnSightWhileReleased() async {
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
+        await eventually { !link.scanning }
+        let connects = link.connects.count
+
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { store.discovered.contains { $0.id == bulb } }
+        #expect(link.connects.count == connects, "the bulb was taken from the phone while the app was closed")
+    }
+
+    @Test func aNeedsPairingLightIsNotReconnectedOnSight() async {
+        link.drop(bulb, .notPaired)
+        await eventually { light.connection == .needsPairing }
+
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { store.discovered.contains { $0.id == bulb } }
+        #expect(link.connects == [bulb], "macOS would ask to pair again with no press from the user")
+    }
+
     @Test func bluetoothSwitchedOffMidWriteStillReadsAsBluetoothOff() async {
         light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
