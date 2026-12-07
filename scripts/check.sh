@@ -27,7 +27,7 @@ lint() {
 	step "Clocks"
 	if grep -rn --include='*.swift' -e 'TimelineView(' -e 'phaseAnimator(' Sources |
 		grep -v '^Sources/AchromaUI/Controls/Clock.swift:'; then
-		echo "Animate through Clock or Pulse in Sources/AchromaUI/Controls/Clock.swift." >&2
+		echo "Animate through Clock or Pulse in Sources/AchromaUI/Controls/Clock.swift, which stop while the window is off screen." >&2
 		exit 1
 	fi
 
