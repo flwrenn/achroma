@@ -172,6 +172,8 @@ Two facts the adapter owns, both found on the real bulb:
 
 Scanning matches advertisements carrying service `FE0F`. The link scans exactly when told, and the store decides when: until the idle release, while the UI lists bulbs to add, while there are no lights, or while some light is not connected. With one light that is the old rule, scan until it connects. An app that sits in the menu bar does not scan. Measured on the bulb: after an idle release with scanning off, reopening reconnects in about 1 s.
 
+A remembered bulb seen advertising while its light is `.unreachable` reconnects, unless the app is released. A lamp switched off at the wall used to stay at "Can't reach" after it came back, until the user pressed Try again: the scan that runs while it is gone saw it, and the store only took its name. A light that needs pairing is not reconnected on sight, because macOS would show its pairing prompt with no press from the user, and an idle light waits for the app to open, as after a login start. A bulb that advertises but refuses the connection is tried again at most once per sighting, and each try ends at the link's 15 s connect timeout.
+
 The link holds no preferences. The store remembers the lights.
 
 ## Light (one bulb's state)
@@ -214,7 +216,7 @@ Write path, a small state machine per light:
 
 - `pending: LightPatch?` collects intents while a write is in flight. Each new intent merges into it.
 - `inFlight: LightPatch?` holds the write the bulb has not acknowledged yet. When it finishes and `pending` is non-empty, the light sends `pending` as one write. A slider drag therefore costs one write per round trip, not one per mouse event.
-- When the link dies under a write, the link fails the write with `.unreachable`, whatever ended the session, and reports `.disconnected` with the reason after it. The light does not flush `pending` onto the dead link. It keeps the queued intents, and the `.disconnected` event reconnects for them. The write that was in flight is dropped. A failed connect does not reconnect by itself, so a bulb that is gone ends at `.unreachable` with the intents still queued for the next connection.
+- When the link dies under a write, the link fails the write with `.unreachable`, whatever ended the session, and reports `.disconnected` with the reason after it. The light does not flush `pending` onto the dead link. It keeps the queued intents, and the `.disconnected` event reconnects for them. The write that was in flight is dropped. A failed connect does not reconnect by itself, so a bulb that is gone ends at `.unreachable` with the intents still queued for the next connection: Try again, a new intent, or the bulb being seen again.
 
 Target overlay: the bulb notifies intermediate values during fades (measured: a 1 s fade sent `5d`, `3e`, `30`, about every 400 ms). `displayed` applies the latest requested value per field over `reported`, and a field's target clears when `reported` matches it or 2 s after its write completed, whichever comes first. A match counts only once the bulb has acknowledged the write carrying that value: while the field is still in `pending` or `inFlight`, a fade passing through the same value confirms nothing. This keeps sliders from jumping back mid-drag.
 
@@ -296,6 +298,7 @@ One LCA012 bulb exists. Everything that needs a second bulb is proven only on th
 
 - two sessions open at once in CoreBluetooth, and how many macOS holds reliably
 - scanning while one bulb is connected and another is not
+- reconnecting an unreachable light when its bulb is seen again, after a switch at the wall or a walk out of range: whether macOS reports the bulb again while a scan that already saw it keeps running
 - two pairing prompts when two unbonded bulbs connect together
 - the order in which the lights of a group change
 - bulbs that are not color bulbs: every light is treated as a color light

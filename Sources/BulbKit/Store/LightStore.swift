@@ -199,10 +199,15 @@ public final class LightStore {
             } else {
                 discovered.append(DiscoveredBulb(id: id, name: name, rssi: rssi))
             }
-            if let light = light(id), light.name != name {
+            guard let light = light(id) else { return }
+            if light.name != name {
                 light.rename(name)
                 remember()
             }
+            // The scan runs while a light is not connected, so a bulb switched off at the wall and on again is seen
+            // when it comes back. Only an unreachable light reconnects: one that needs pairing waits for the user,
+            // and an idle one for the app to open.
+            if !released, light.connection == .unreachable { light.retry() }
         case let .connected(id):
             light(id)?.linkConnected()
         case let .state(id, data):
