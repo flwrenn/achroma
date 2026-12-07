@@ -101,6 +101,7 @@ struct MainWindow: View {
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .background(WindowBridge(configure: configure, onVisibilityChange: { presence.windowVisible = $0 }))
+        .environment(\.isOnScreen, presence.windowVisible)
         .onAppear { if let color = store.target?.displayed?.color { mode = LightMode(color) } }
         .onAppear {
             // Until the user has opened or closed it, the lights sidebar shows once there is a second light to reach.

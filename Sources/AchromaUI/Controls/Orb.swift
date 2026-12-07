@@ -3,12 +3,11 @@ import SwiftUI
 
 // MARK: Live color
 
-/// Gives its content the look of a light or a target, ticking only while an effect runs and motion is allowed.
+/// Gives its content the look of a light or a target, ticking only while an effect runs and a `Clock` may tick.
 struct LightTimeline<Content: View>: View {
     private let effectRuns: Bool
     private let look: @MainActor (Date) -> LightLook
     private let content: (LightLook) -> Content
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(state: LightState?, @ViewBuilder content: @escaping (LightLook) -> Content) {
         effectRuns = state?.showsEffect == true
@@ -23,9 +22,7 @@ struct LightTimeline<Content: View>: View {
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !effectRuns || reduceMotion)) { context in
-            content(look(context.date))
-        }
+        Clock(interval: 1.0 / 30, running: effectRuns) { content(look($0)) }
     }
 }
 

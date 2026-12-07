@@ -27,7 +27,7 @@ Sources/AchromaUI/            library: SwiftUI app, window, menu bar panel, and 
   App/                        the App and its delegate, Settings and open at login, launch modes, snapshots, intents
   Window/                     the main window, its stage, the lights sidebar, and the bouquet
   Panel/                      the menu bar panel
-  Controls/                   orb and glow, sliders, color wheel and temperature disc, mode picker, scene and effect lists
+  Controls/                   orb and glow, sliders, color wheel and temperature disc, mode picker, scene and effect lists, the clock animations tick on
   Presentation/               what the interface shows and says for a target, and how a light looks on screen
   Theme.swift                 design tokens
 Sources/Achroma/              executable: the @main entry, which starts AchromaUI

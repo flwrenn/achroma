@@ -112,8 +112,8 @@ struct EffectDot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { context in
-            Swatch(rgb: effect.preview(at: reduceMotion ? 8 : EffectClock.time(context.date, speed: speed)), size: 10)
+        Clock(interval: 1.0 / 20) { date in
+            Swatch(rgb: effect.preview(at: reduceMotion ? 8 : EffectClock.time(date, speed: speed)), size: 10)
         }
         .accessibilityHidden(true)
     }

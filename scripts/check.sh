@@ -24,6 +24,13 @@ lint() {
 	step "Format"
 	swift format lint --strict --recursive --parallel Package.swift Sources Tests scripts
 
+	step "Clocks"
+	if grep -rn --include='*.swift' -e 'TimelineView(' -e 'phaseAnimator(' Sources |
+		grep -v '^Sources/AchromaUI/Controls/Clock.swift:'; then
+		echo "Animate through Clock or Pulse in Sources/AchromaUI/Controls/Clock.swift." >&2
+		exit 1
+	fi
+
 	range=${CHECK_RANGE-origin/main..HEAD}
 	if [ -n "$range" ]; then
 		step "Commit messages ($range)"
