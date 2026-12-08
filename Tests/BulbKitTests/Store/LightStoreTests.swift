@@ -392,6 +392,23 @@ struct LightStoreTests {
         #expect(link.scanStarts == starts)
     }
 
+    /// The bulb refuses the read on an unpaired link and keeps the link up, then drops it later.
+    @Test func aLightRefusedForPairingStillNeedsPairingWhenTheBulbDropsTheLink() async {
+        link.readFailure = .notPaired
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        light.retry()
+        link.send(.connected(bulb))
+        await eventually { light.connection == .needsPairing }
+
+        link.drop(bulb, .unreachable)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(light.connection == .needsPairing, "the pairing steps turned into Can't reach")
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { store.discovered.contains { $0.id == bulb } }
+        #expect(link.connects.count == 2, "macOS would ask to pair again with no press from the user")
+    }
+
     @Test func aNeedsPairingLightIsNotReconnectedOnSight() async {
         link.drop(bulb, .notPaired)
         await eventually { light.connection == .needsPairing }
