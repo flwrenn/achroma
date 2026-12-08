@@ -305,6 +305,9 @@ public final class Light: Identifiable {
     func rename(_ name: String) { self.name = name }
 
     func linkConnected() {
+        // The release closed the connection this event announces. Taking it as live would send the queue on a
+        // closed link, and the app would open to find those intents gone.
+        guard connection != .idle else { return }
         connection = .connected
         flush()
         let token = connectToken
