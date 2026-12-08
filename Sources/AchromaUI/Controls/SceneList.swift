@@ -104,17 +104,3 @@ struct EffectsSection: View {
         }
     }
 }
-
-/// A small dot playing a preview of the effect. Still when motion is reduced.
-struct EffectDot: View {
-    let effect: Effect
-    let speed: UInt8
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Clock(interval: 1.0 / 20) { date in
-            Swatch(rgb: effect.preview(at: reduceMotion ? 8 : EffectClock.time(date, speed: speed)), size: 10)
-        }
-        .accessibilityHidden(true)
-    }
-}

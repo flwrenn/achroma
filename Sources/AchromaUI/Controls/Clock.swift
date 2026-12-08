@@ -14,8 +14,11 @@ enum Ticking {
     }
 }
 
-/// The only way a view animates on its own clock, ticking while `Ticking.moves`. `scripts/check.sh lint` rejects
-/// `TimelineView`, `phaseAnimator`, `keyframeAnimator`, and `repeatForever` anywhere else.
+/// One of the two ways a view animates on its own clock, ticking while `Ticking.moves`. Use it for anything computed
+/// per frame, such as the orb's live color. Each tick re-lays out and redraws the window, so for a loop of colors known in
+/// advance use a Core Animation loop as `EffectDot` does, which the window server plays with no work in the app.
+/// `scripts/check.sh lint` rejects `TimelineView`, `phaseAnimator`, `keyframeAnimator`, and `repeatForever` anywhere
+/// but here, and Core Animation animations anywhere but in `EffectDot.swift`.
 struct Clock<Content: View>: View {
     let interval: TimeInterval
     var running = true
