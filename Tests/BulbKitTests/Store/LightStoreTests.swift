@@ -335,18 +335,16 @@ struct LightStoreTests {
         await eventually { light.connection == .connected }
     }
 
-    @Test func aLightIsNotReconnectedOnSightWhileReleased() async {
+    /// Before the idle release the scan still runs, so the bulb can be seen with no window or panel open.
+    @Test func aLightIsNotReconnectedOnSightWithNothingOnScreen() async {
         link.drop(bulb, .unreachable)
         await eventually { light.connection == .unreachable }
         store.setInUse(false)
         await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
-        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
-        await eventually { !link.scanning }
-        let connects = link.connects.count
 
         link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
         await eventually { store.discovered.contains { $0.id == bulb } }
-        #expect(link.connects.count == connects, "the bulb was taken from the phone while the app was closed")
+        #expect(link.connects == [bulb], "the bulb was taken from the phone with nothing on screen")
     }
 
     @Test func aNeedsPairingLightIsNotReconnectedOnSight() async {
