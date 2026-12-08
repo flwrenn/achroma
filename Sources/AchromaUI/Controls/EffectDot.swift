@@ -49,6 +49,8 @@ final class DotView: NSView {
         dot.shadowOpacity = 0.7
         dot.shadowOffset = .zero
         layer?.addSublayer(dot)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(restartAfterWake), name: NSWorkspace.didWakeNotification, object: nil)
     }
 
     @available(*, unavailable)
@@ -56,6 +58,14 @@ final class DotView: NSView {
 
     /// The dot sits inside the effect row's button and must let the row take its clicks.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Core Animation's clock stops while the Mac sleeps, and the effect clock does not, so after a wake every loop is
+    /// behind the orb by the time asleep: 162/255 for Prism after a 23-minute sleep.
+    @objc private func restartAfterWake() {
+        guard let shown else { return }
+        self.shown = nil
+        show(shown.effect, speed: shown.speed, moving: shown.moving)
+    }
 
     /// Rebuilds the animation only when what it shows changes, not on every SwiftUI update.
     func show(_ effect: Effect, speed: UInt8, moving: Bool) {
