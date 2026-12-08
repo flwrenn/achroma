@@ -65,4 +65,16 @@ struct EffectDotTests {
         let after = try #require(Self.loop(of: view)).beginTime
         #expect(after > before, "the loop kept the start it had before the sleep")
     }
+
+    /// `PreviewLoopTests` checks the loop played in straight lines from color to color and back to the first. This is
+    /// the dot playing it that way.
+    @Test func aDotPlaysItsLoopTheWayTheLoopTestsAssume() throws {
+        let view = DotView()
+        view.show(.sparkle, speed: Effect.defaultSpeed, moving: true)
+        let animation = try #require(Self.loop(of: view))
+        let values = try #require(animation.values as? [CGColor])
+        #expect(animation.calculationMode == .linear)
+        #expect(values.count == Effect.sparkle.previewLoop.colors.count + 1)
+        #expect(values.first == values.last, "the loop does not blend back to its first color")
+    }
 }
