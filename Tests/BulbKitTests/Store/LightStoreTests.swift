@@ -551,6 +551,24 @@ struct LightStoreTests {
         #expect(link.writes.last == hex("020114"), "the queued brightness was lost instead of waiting for the app")
     }
 
+    /// An intent sent after the release, while the write it cut off is still finishing, is the user acting, not
+    /// a queue left over, so it reconnects.
+    @Test func anIntentWhileTheReleaseFinishesAWriteStillReconnects() async {
+        light.setBrightness(Brightness(raw: 10)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { light.connection == .idle }
+        light.setBrightness(Brightness(raw: 20)!)
+        link.completeWrite(throwing: .unreachable)
+        link.send(.disconnected(bulb, nil))
+        await eventually { link.connects.count == 2 }
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("020114"), "the intent stalled until the app opened")
+    }
+
     /// Releases the bulb as the idle timer does and lets the drop arrive.
     func release() async {
         store.setInUse(false)
