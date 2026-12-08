@@ -31,10 +31,18 @@ final class FakeLink: BulbLink {
         scanning = wanted
     }
     var readFailure: LinkError?
+    /// Keeps reads waiting for `answerRead`, across a disconnect, as a reply that arrives late would.
+    var holdsReads = false
+    private var heldReads: [CheckedContinuation<Data, any Error>] = []
+    var readsWaiting: Int { heldReads.count }
     func readState(of bulb: BulbID) async throws -> Data {
         if let readFailure { throw readFailure }
+        if holdsReads { return try await withCheckedThrowingContinuation { heldReads.append($0) } }
         return stateToRead
     }
+
+    /// Answers the oldest read still waiting.
+    func answerRead(_ data: Data) { heldReads.removeFirst().resume(returning: data) }
 
     func write(_ data: Data, to bulb: BulbID) async throws {
         guard ready.contains(bulb) else { throw LinkError.unreachable }
@@ -541,6 +549,37 @@ struct LightStoreTests {
         link.send(.connected(bulb))
         await eventually { link.writes.count == 2 }
         #expect(link.writes.last == hex("020114"), "the queued brightness was lost instead of waiting for the app")
+    }
+
+    /// Releases the bulb as the idle timer does and lets the drop arrive.
+    func release() async {
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { light.connection == .idle }
+        link.send(.disconnected(bulb, nil))
+    }
+
+    /// A reply to a read from an earlier connection can arrive after a new one came up. It describes the bulb
+    /// before the new connection, so it must not decide a toggle held for the new one.
+    @Test func aReadFromAnEarlierConnectionDoesNotDecideAHeldToggle() async {
+        link.holdsReads = true
+        await release()
+        store.setInUse(true)
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 }
+        await release()
+        store.setInUse(true)
+        light.togglePower()
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 2 }
+
+        link.answerRead(hex("01010102017d03022001"))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.writes.isEmpty, "the earlier connection's report decided the toggle")
+        link.answerRead(hex("01010002017d03022001"))
+        await eventually { !link.writes.isEmpty }
+        #expect(link.writes == [hex("010101")], "a toggle of a bulb that reports off must switch it on")
     }
 
     /// Releases the bulb as the idle timer does, then lets something else switch it off.
