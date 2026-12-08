@@ -520,6 +520,29 @@ struct LightStoreTests {
         await eventually { link.writes == [hex("02015a")] }
     }
 
+    /// The idle release fails a write still in flight. What is queued behind it waits for the app to open: a
+    /// reconnect for it would take the bulb back from the phone with no window open.
+    @Test func aWriteTheIdleReleaseFailsLeavesItsQueueForTheApp() async {
+        light.setBrightness(Brightness(raw: 10)!)
+        await eventually { link.writesWaiting == 1 }
+        light.setBrightness(Brightness(raw: 20)!)
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { link.disconnects == [bulb] }
+        // As `CoreBluetoothLink.end` does for a requested disconnect.
+        link.completeWrite(throwing: .unreachable)
+        link.send(.disconnected(bulb, nil))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects == [bulb], "the queued brightness reconnected a released bulb")
+        #expect(light.connection == .idle)
+
+        store.setInUse(true)
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("020114"), "the queued brightness was lost instead of waiting for the app")
+    }
+
     /// Releases the bulb as the idle timer does, then lets something else switch it off.
     func releaseAndSwitchOffElsewhere() async {
         store.setInUse(false)
