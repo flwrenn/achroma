@@ -47,6 +47,8 @@ public final class LightStore {
     private var unpaired: Set<BulbID> = []
     private var discovering = false
     private var rescanPending = false
+    /// Bulbs tried on sight within the last `rescanDelay`, which wait out the rest of it before the next try.
+    private var retryHeld: Set<BulbID> = []
 
     /// - Parameter defaults: where the lights and the selection are remembered. `nil` remembers nothing.
     public init(
@@ -162,9 +164,9 @@ public final class LightStore {
 
     public static let rescanDelay: Duration = .seconds(20)
 
-    /// CoreBluetooth reports each bulb once per scan. A bulb seen before its light gave up, while a reconnect still
-    /// failed or another missing light kept the scan going, would not be seen again, so the scan starts over. At most
-    /// once per delay, so a bulb that keeps refusing is tried about every 20 s, not at every failure.
+    /// CoreBluetooth's documented default reports each bulb once per scan, so a bulb seen before its light gave up
+    /// might not be seen again, and the scan starts over. At most once per delay. On macOS 27 it re-reported the one
+    /// LCA012 about 4 times a second within a scan (measured), so this is the fallback, not the usual path.
     private func scheduleRescan() {
         guard !rescanPending else { return }
         rescanPending = true
@@ -172,10 +174,30 @@ public final class LightStore {
             try? await sleep(Self.rescanDelay)
             guard let self else { return }
             self.rescanPending = false
-            guard self.inUse, self.lights.contains(where: { $0.connection == .unreachable }) else { return }
-            self.link.setScanning(false)
-            self.updateScanning()
+            self.rescanIfUnreachable()
         }
+    }
+
+    /// The first sighting reconnects at once, then the bulb waits out the delay. macOS 27 reported the LCA012 about
+    /// 4 times a second while scanning (measured), and a bulb that connects and drops again is seen at once by the
+    /// fresh scan the drop starts, so without the wait a failing bulb would be tried at every report. The scan starts
+    /// over after it, in case a bulb seen while held is not reported again.
+    private func retryOnSight(_ light: Light) {
+        guard !retryHeld.contains(light.id) else { return }
+        retryHeld.insert(light.id)
+        light.retry()
+        Task { [weak self, sleep, id = light.id] in
+            try? await sleep(Self.rescanDelay)
+            guard let self else { return }
+            self.retryHeld.remove(id)
+            self.rescanIfUnreachable()
+        }
+    }
+
+    private func rescanIfUnreachable() {
+        guard inUse, lights.contains(where: { $0.connection == .unreachable }) else { return }
+        link.setScanning(false)
+        updateScanning()
     }
 
     /// Call with `true` while the UI lists nearby bulbs to add, so they are found even with every light connected.
@@ -227,7 +249,7 @@ public final class LightStore {
             // The scan runs while a light is not connected, so a bulb switched off at the wall and on again is seen
             // when it comes back. Only an unreachable light reconnects: one that needs pairing waits for the user,
             // and an idle one for the app to open. Nothing on screen, nothing reconnects.
-            if inUse, light.connection == .unreachable { light.retry() }
+            if inUse, light.connection == .unreachable { retryOnSight(light) }
         case let .connected(id):
             light(id)?.linkConnected()
         case let .state(id, data):

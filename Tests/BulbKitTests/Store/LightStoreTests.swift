@@ -12,7 +12,7 @@ final class FakeLink: BulbLink {
     private(set) var connects: [BulbID] = []
     private(set) var disconnects: [BulbID] = []
     private(set) var scanning = false
-    /// Each start of a scan. CoreBluetooth reports a bulb once per scan, so only a new one sees it again.
+    /// Each start of a scan. By CoreBluetooth's documented default a scan reports a bulb once.
     private(set) var scanStarts = 0
     private var writeWaiters: [(bulb: BulbID, continuation: CheckedContinuation<Void, any Error>)] = []
     private var ready: Set<BulbID> = []
@@ -352,8 +352,8 @@ struct LightStoreTests {
         #expect(link.connects == [bulb], "the bulb was taken from the phone with nothing on screen")
     }
 
-    /// The bulb was seen while it still refused the connection. The scan already reported it, so it would not be
-    /// seen again, and the light would stay unreachable while it advertised.
+    /// The bulb was seen while it still refused the connection. A link that reports each bulb once per scan would not
+    /// report it again, and the light would stay unreachable while it advertised.
     @Test func aBulbSeenBeforeItsLightGaveUpIsLookedForAgain() async {
         link.drop(bulb, .unreachable)
         await eventually { light.connection == .unreachable }
@@ -398,7 +398,7 @@ struct LightStoreTests {
         #expect(link.connects.count == 2, "a bulb that keeps dropping was reconnected at once, over and over")
 
         let starts = link.scanStarts
-        sleeper.fire(.seconds(20))
+        sleeper.fire(LightStore.rescanDelay)
         await eventually { link.scanStarts > starts }
         link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
         await eventually { link.connects.count == 3 }
