@@ -17,6 +17,31 @@ struct PreviewLoopTests {
         }
     }
 
+    /// What Core Animation shows: the colors spaced evenly over one period, blended in a straight line, back to the
+    /// first at the end.
+    static func played(_ loop: PreviewLoop, at time: Double) -> RGB {
+        let position = loop.offset(at: time) / loop.period * Double(loop.colors.count)
+        let index = Int(position)
+        let a = loop.colors[index % loop.colors.count], b = loop.colors[(index + 1) % loop.colors.count]
+        let f = position - Double(index)
+        return RGB(r: a.r + (b.r - a.r) * f, g: a.g + (b.g - a.g) * f, b: a.b + (b.b - a.b) * f)
+    }
+
+    /// The played loop follows the preview at every moment, flashes and flickers included. Sunrise and Sunset restart
+    /// from one end of their ramp, which the loop blends over one sample, so those few moments are left out.
+    @Test(arguments: Effect.allCases) func aPlayedLoopFollowsThePreview(effect: Effect) {
+        let loop = effect.previewLoop
+        let step = loop.period / Double(loop.colors.count)
+        var worst = (gap: 0.0, time: 0.0)
+        for i in 0..<20_000 {
+            let time = loop.period * Double(i) / 20_000
+            if effect == .sunrise || effect == .sunset, time > loop.period - step { continue }
+            let gap = Self.distance(Self.played(loop, at: time), effect.preview(at: time))
+            if gap > worst.gap { worst = (gap, time) }
+        }
+        #expect(worst.gap * 255 < 2, "\(effect)'s loop is \(worst.gap * 255)/255 off the preview at \(worst.time)")
+    }
+
     @Test func aLoopTakesItsPeriodInEffectTimeAtTheEffectSpeed() {
         let loop = Effect.prism.previewLoop
         #expect(loop.period == 9)
