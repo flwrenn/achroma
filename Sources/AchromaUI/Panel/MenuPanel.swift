@@ -66,6 +66,9 @@ struct MenuPanel: View {
         .preferredColorScheme(.dark)
         .background(WindowBridge(onVisibilityChange: { presence.panelVisible = $0 }))
         .environment(\.isOnScreen, presence.panelVisible)
+        // The panel closes as soon as another app takes focus, so while it shows it is in front, whatever macOS reports
+        // for a menu bar extra's window. Without this the effect previews could stay dark in it.
+        .environment(\.appearsActive, true)
         .onAppear { if let color = store.target?.displayed?.color { mode = LightMode(color) } }
         .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
     }

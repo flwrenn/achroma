@@ -105,16 +105,25 @@ struct EffectsSection: View {
     }
 }
 
-/// A small dot playing a preview of the effect. Still when motion is reduced.
+/// A small dot playing a preview of the effect, as `EffectDotMode` says.
 struct EffectDot: View {
     let effect: Effect
     let speed: UInt8
+    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Clock(interval: 1.0 / 20) { date in
-            Swatch(rgb: effect.preview(at: reduceMotion ? 8 : EffectClock.time(date, speed: speed)), size: 10)
+        let mode = EffectDotMode(active: appearsActive, reduceMotion: reduceMotion)
+        ZStack {
+            OrbFace(look: .off, size: 10, halo: false)
+            if mode != .dark {
+                Clock(interval: 1.0 / 20, running: mode == .playing) { date in
+                    Swatch(rgb: effect.preview(at: mode == .still ? 8 : EffectClock.time(date, speed: speed)), size: 10)
+                }
+                .transition(.opacity)
+            }
         }
+        .animation(reduceMotion ? nil : Theme.ease, value: mode)
         .accessibilityHidden(true)
     }
 }

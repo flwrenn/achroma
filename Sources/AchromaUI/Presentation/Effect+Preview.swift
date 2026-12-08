@@ -8,6 +8,17 @@ enum EffectClock {
     }
 }
 
+/// How an effect dot draws. Twelve previews at 20 Hz cost about a fifth of a core, so they play only while their window
+/// appears active, and in a window in the background they go dark like an off light's dot rather than freeze on a
+/// frame that reads as a running effect.
+enum EffectDotMode: Equatable {
+    case playing, still, dark
+
+    init(active: Bool, reduceMotion: Bool) {
+        self = !active ? .dark : reduceMotion ? .still : .playing
+    }
+}
+
 extension Effect {
     /// Display order, warm to cool, as in the mockup.
     static let ordered: [Effect] = [

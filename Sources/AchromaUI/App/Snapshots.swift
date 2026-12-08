@@ -96,7 +96,9 @@ package enum Snapshots {
 
     /// Hosts the view in a window that stays off screen and draws it into a bitmap. `nil` size fits the content.
     private static func picture(of content: some View, size: CGSize?, style: NSWindow.StyleMask) throws -> Data {
-        let host = NSHostingView(rootView: content.transaction { $0.disablesAnimations = true })
+        // A window that is never ordered in never appears active, which would draw the effect dots dark.
+        let host = NSHostingView(
+            rootView: content.environment(\.appearsActive, true).transaction { $0.disablesAnimations = true })
         let window = NSWindow(
             contentRect: CGRect(origin: .zero, size: size ?? host.fittingSize), styleMask: style, backing: .buffered,
             defer: false)
