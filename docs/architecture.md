@@ -147,6 +147,7 @@ struct BulbID: Hashable, Codable { let uuid: UUID }  // CoreBluetooth peripheral
     func start()                                  // power-on
     func connect(_ bulb: BulbID)                  // discovered or retrieved by identifier; one session per bulb
     func disconnect(_ bulb: BulbID)
+    func isReady(_ bulb: BulbID) -> Bool          // a session is up now; a .connected event alone may be stale
     func setScanning(_ wanted: Bool)              // scans for FE0F exactly while wanted and Bluetooth is on
     func write(_ data: Data, to bulb: BulbID) async throws    // to 0007, with response
     func readState(of bulb: BulbID) async throws -> Data      // from 0007
@@ -261,7 +262,9 @@ Memory: `UserDefaults` key `lights` holds the remembered bulbs and their names a
 
 `sleep` is injected so tests fire the 2 s target timeout and the idle delay by hand.
 
-Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it. Nothing checks on a released light in the background, so the phone's Hue app can reach the bulbs until Achroma opens again. For that reason the menu bar icon does not show whether a light is on (see App below). A write the release cuts off leaves whatever was queued behind it for the app to send when it opens, instead of reconnecting for it. An intent that arrives while that write is still finishing reconnects at once, as any intent does. Each write carries the `connectToken` it went out under, so if the old write's failure comes after the new connection is up, it does not hold back the queue. On CoreBluetooth the failure should always come first, because `end()` fails the write during the release, but the fake link can deliver it later. Link events are not tagged with the session that sent them, so a ready event can be read after its session ended, or after a quick reopen started a newer one. The store acts on a ready event only when `BulbLink.isReady` says a session is up now. A stale one read while no session is up changes nothing, the queue stays for the app, and the new session's own event connects the light. One read after a newer session is already up gets through, as on main, and the old session's drop that follows can still end a held power toggle early. One older exception remains: if the link drops with an error just as the release fires and an intent is queued behind the cut-off write, the light reconnects to send it. This happens on the fake link and has not been seen on a bulb.
+Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it. Nothing checks on a released light in the background, so the phone's Hue app can reach the bulbs until Achroma opens again. For that reason the menu bar icon does not show whether a light is on (see App below).
+
+Stale link events around the release: a write the release cuts off leaves whatever was queued behind it for the app to send when it opens, instead of reconnecting for it. An intent that arrives while that write is still finishing reconnects at once, as any intent does. Each write carries the `connectToken` it went out under, so if the old write's failure comes after the new connection is up, it does not hold back the queue. On CoreBluetooth the failure should always come first, because `end()` fails the write during the release, but the fake link can deliver it later. Link events are not tagged with the session that sent them, so a ready event can be read after its session ended, or after a quick reopen started a newer one. The store acts on a ready event only when `BulbLink.isReady` says a session is up now. A stale one read while no session is up changes nothing, the queue stays for the app, and the new session's own event connects the light. One read after a newer session is already up gets through, as on main, and the old session's drop that follows can still end a held power toggle early. One older exception remains: if the link drops with an error just as the release fires and an intent is queued behind the cut-off write, the light reconnects to send it. This happens on the fake link and has not been seen on a bulb.
 
 ## LightTarget (what the controls act on)
 
@@ -303,7 +306,9 @@ One LCA012 bulb exists. Everything that needs a second bulb is proven only on th
 
 One bulb would be enough for these, but they are also proven only on the fake link, because their timing is hard to arrange by hand:
 
-- a write the idle release cuts off, which leaves its queue for the app, and an intent sent while that write finishes, which reconnects even when the new connection is up before the old write fails, and ready events from a closed session read after the release or after a quick reopen
+- a write the idle release cuts off, which leaves its queue for the app
+- an intent sent while that write finishes, which reconnects, even when the new connection is up before the old write fails
+- ready events from a closed session read after the release or after a quick reopen
 - a first read from an earlier connection arriving after a release and a reopen
 
 ## Scenes
