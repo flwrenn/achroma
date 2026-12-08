@@ -124,9 +124,10 @@ struct EffectDotTests {
         CATransaction.flush()
         #expect(Self.loop(of: view) === before, "the speed change added the loop again")
 
-        let shown = try #require(view.layer?.sublayers?.first?.presentation()?.backgroundColor?.components)
-        let clock = Effect.prism.preview(at: EffectClock.time(.now, speed: 220))
-        let gap = max(abs(shown[0] - clock.r), abs(shown[1] - clock.g), abs(shown[2] - clock.b))
-        #expect(gap * 255 < 3, "the dot is \(gap * 255)/255 off the orb at the new speed")
+        // Right after the change only the starting point shows. A while later the rate does too.
+        Thread.sleep(forTimeInterval: 0.3)
+        CATransaction.flush()
+        let gap = try Self.gapFromClock(view, .prism, speed: 220)
+        #expect(gap < 3, "the dot is \(gap)/255 off the orb at the new speed")
     }
 }
