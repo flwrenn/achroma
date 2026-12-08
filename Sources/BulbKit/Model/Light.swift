@@ -86,6 +86,8 @@ public final class Light: Identifiable {
     private var reportedIsCurrent = false
     /// A power toggle made while `reported` is not current, waiting for the bulb's report to decide it.
     private var heldPowerToggle = false
+    /// Counts connects, so a first read decides only for the connection that started it.
+    private var connectToken = 0
 
     init(
         id: BulbID,
@@ -227,15 +229,19 @@ public final class Light: Identifiable {
         if let requested { setPower(!requested.isOn) }
     }
 
-    private func readState() async {
+    /// - Parameter token: `connectToken` when the connection came up. A reply can land after a newer connection
+    ///   began, and the state it carries is from before that connection, so it decides nothing for it.
+    private func readState(_ token: Int) async {
         do {
             guard let data = try await link?.readState(of: id) else { return }
             let state = try HueCodec.decodeState(data)
+            guard connectToken == token else { return }
             linkLog.notice("\(self.id, privacy: .public) reports \(state.isOn ? "on" : "off", privacy: .public)")
             receive(state)
         } catch {
             linkLog.notice(
                 "\(self.id, privacy: .public) first read failed: \(String(describing: error), privacy: .public)")
+            guard connectToken == token else { return }
             if error as? LinkError == .notPaired {
                 if connection != .waitingForBluetooth { connection = .needsPairing }
                 return
@@ -251,6 +257,7 @@ public final class Light: Identifiable {
     /// The store calls this only while Bluetooth is on. Before that, the link has nothing to connect with.
     func connect() {
         guard let link else { return }
+        connectToken += 1
         connection = .connecting
         link.connect(id)
     }
@@ -294,7 +301,8 @@ public final class Light: Identifiable {
     func linkConnected() {
         connection = .connected
         flush()
-        Task { await readState() }
+        let token = connectToken
+        Task { await readState(token) }
     }
 
     func linkNotified(_ data: Data) {
