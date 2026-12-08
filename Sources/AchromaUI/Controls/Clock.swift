@@ -6,7 +6,7 @@ extension EnvironmentValues {
 }
 
 /// Whether an animation on its own clock moves. A `TimelineView` knows nothing of the window, and SwiftUI keeps a closed window's views. A
-/// running effect kept a closed or hidden window redrawing 30 times a second, at 10% of a core on `--simulate` and
+/// running effect kept a closed or hidden window redrawing 30 times a second, at 14% to 39% of a core on `--simulate` and
 /// 25% in an installed app left running for days.
 enum Ticking {
     static func moves(running: Bool, onScreen: Bool, reduceMotion: Bool) -> Bool {
