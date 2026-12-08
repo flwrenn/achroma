@@ -88,6 +88,9 @@ final class DotView: NSView {
             animation.duration = preview.duration(speed: speed)
             animation.timeOffset = preview.offset(at: EffectClock.time(.now, speed: speed)) / rate
             animation.repeatCount = .infinity
+            // Otherwise leaving the layer tree, as a dot scrolled out of the sidebar's lazy grid does, ends the loop
+            // for good: the dot comes back on its still frame.
+            animation.isRemovedOnCompletion = false
             dot.add(animation, forKey: keyPath)
         }
     }
