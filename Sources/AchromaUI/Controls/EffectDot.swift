@@ -54,6 +54,9 @@ final class DotView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used from a nib") }
 
+    /// The dot sits inside the effect row's button and must let the row take its clicks.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
     /// Rebuilds the animation only when what it shows changes, not on every SwiftUI update.
     func show(_ effect: Effect, speed: UInt8, moving: Bool) {
         let next = Shown(effect: effect, speed: speed, moving: moving)
