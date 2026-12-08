@@ -331,12 +331,14 @@ struct AchromaApp: App {
     @State var store = Launch.makeStore()         // CoreBluetoothLink, or SimulatedLink for --simulate
     var body: some Scene {
         Window("Achroma", id: "main") { MainWindow() }
-        MenuBarExtra { MenuPanel() } label: { BulbIcon() }
+        MenuBarExtra { MenuPanel() } label: { Image(systemName: "lightbulb") }
             .menuBarExtraStyle(.window)
         Settings { SettingsView() }               // Cmd+,: the "Open at login" toggle
     }
 }
 ```
+
+The menu bar icon is a fixed `lightbulb` and does not show whether a light is on. Keeping that current while the app is released needs each bulb's state without holding the bulb. The advertisement does not carry it: on 2026-12-08 the Desk lamp's `FE0F` service data stayed `021cffff02032f386cb4` across on, off, and brightness changes, read by a CoreBluetooth scan after each `achroma-cli` write (model and firmware not read). The only other source is a connection, and connecting on a timer holds the bulb away from the phone's Hue app.
 
 Views read `store.target`, `store.lights`, and `store.bluetooth`, and call intents on a `LightTarget`. `Presentation` decides the name, the status line, the alert, and what fills the controls area for a target, in one place. No view imports CoreBluetooth.
 
