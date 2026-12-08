@@ -190,6 +190,9 @@ public final class Light: Identifiable {
         // A dead link fails the write before its `.disconnected` arrives. Flushing now would hand the queued intents
         // to that link, so they wait for the event.
         if error == .unreachable, connection == .connected { return }
+        // The idle release cut this write off. What is queued waits for the app to open, because a reconnect for it
+        // would take the bulb back from the phone with no window open.
+        if connection == .idle { return }
         flush()
     }
 
