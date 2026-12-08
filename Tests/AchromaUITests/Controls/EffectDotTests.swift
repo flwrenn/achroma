@@ -30,4 +30,23 @@ struct EffectDotTests {
         CATransaction.flush()
         #expect(Self.isMoving(view), "the dot stood still after coming back")
     }
+
+    /// Core Animation starts an animation when its transaction commits, which can come well after `show` read the
+    /// clock. The dot must still agree with the orb.
+    @Test func aLateCommitStillShowsWhatTheClockShows() throws {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 50, height: 50), styleMask: [], backing: .buffered, defer: false)
+        let view = DotView()
+        window.contentView?.addSubview(view)
+        CATransaction.begin()
+        view.show(.prism, speed: Effect.defaultSpeed, moving: true)
+        Thread.sleep(forTimeInterval: 0.25)
+        CATransaction.commit()
+        CATransaction.flush()
+
+        let shown = try #require(view.layer?.sublayers?.first?.presentation()?.backgroundColor?.components)
+        let clock = Effect.prism.preview(at: EffectClock.time(.now, speed: Effect.defaultSpeed))
+        let gap = max(abs(shown[0] - clock.r), abs(shown[1] - clock.g), abs(shown[2] - clock.b))
+        #expect(gap * 255 < 3, "the dot is \(gap * 255)/255 off the orb after a commit 250 ms late")
+    }
 }
