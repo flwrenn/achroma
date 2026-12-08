@@ -23,9 +23,6 @@ struct PreviewLoop {
     /// Evenly spaced over one period from 0. The color after the last is the first again.
     let colors: [RGB]
 
-    /// Seconds one pass takes at this speed.
-    func duration(speed: UInt8) -> Double { period / EffectClock.rate(speed: speed) }
-
     /// How far into a pass the preview is at `time` in effect seconds, so a loop that starts there agrees with
     /// `EffectClock`, the orb, and the other dots. Starting from the top would put every dot back at its first color on each
     /// change of speed, so a dragged speed slider would freeze them.
