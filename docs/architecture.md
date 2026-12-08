@@ -261,7 +261,7 @@ Memory: `UserDefaults` key `lights` holds the remembered bulbs and their names a
 
 `sleep` is injected so tests fire the 2 s target timeout and the idle delay by hand.
 
-Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it. Nothing else connects a released light, so the phone's Hue app can reach the bulbs until Achroma opens again. For that reason the menu bar icon does not show whether a light is on (see App below). A write the release cuts off leaves whatever was queued behind it for the app to send when it opens, instead of reconnecting for it. An intent that arrives while that write is still finishing reconnects at once, as any intent does.
+Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it. Nothing checks on a released light in the background, so the phone's Hue app can reach the bulbs until Achroma opens again. For that reason the menu bar icon does not show whether a light is on (see App below). A write the release cuts off leaves whatever was queued behind it for the app to send when it opens, instead of reconnecting for it. An intent that arrives while that write is still finishing reconnects at once, as any intent does, and that write's failure, when it comes after the new connection is up, belongs to the old link and does not hold back the queue. One older exception remains: a link that drops with an error just as the release fires is reconnected like any dropped link, on the fake link at least; it has not been seen on a bulb.
 
 ## LightTarget (what the controls act on)
 
@@ -303,7 +303,7 @@ One LCA012 bulb exists. Everything that needs a second bulb is proven only on th
 
 One bulb would be enough for these, but they are also proven only on the fake link, because their timing is hard to arrange by hand:
 
-- a write the idle release cuts off, which leaves its queue for the app, and an intent sent while that write finishes, which reconnects
+- a write the idle release cuts off, which leaves its queue for the app, and an intent sent while that write finishes, which reconnects even when the new connection is up before the old write fails
 - a first read from an earlier connection arriving after a release and a reopen
 
 ## Scenes

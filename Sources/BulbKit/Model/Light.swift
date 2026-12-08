@@ -167,17 +167,19 @@ public final class Light: Identifiable {
         }
         pending = nil
         inFlight = patch
+        let token = connectToken
         Task {
             do {
                 try await link.write(HueCodec.encode(patch), to: id)
-                writeFinished(patch, error: nil)
+                writeFinished(patch, token: token, error: nil)
             } catch {
-                writeFinished(patch, error: error as? LinkError ?? .other(String(describing: error)))
+                writeFinished(patch, token: token, error: error as? LinkError ?? .other(String(describing: error)))
             }
         }
     }
 
-    private func writeFinished(_ patch: LightPatch, error: LinkError?) {
+    /// - Parameter token: `connectToken` when the write went out.
+    private func writeFinished(_ patch: LightPatch, token: Int, error: LinkError?) {
         inFlight = nil
         lastWriteError = error
         let superseded = pending?.movedFields ?? []
@@ -193,8 +195,8 @@ public final class Light: Identifiable {
             for field in settled { scheduleExpiry(field) }
         }
         // A dead link fails the write before its `.disconnected` arrives. Flushing now would hand the queued intents
-        // to that link, so they wait for the event.
-        if error == .unreachable, connection == .connected { return }
+        // to that link, so they wait for the event. A write from an earlier connection says nothing about this one.
+        if error == .unreachable, connection == .connected, token == connectToken { return }
         // The idle release cut this write off. What is queued waits for the app to open, because a reconnect for it
         // would take the bulb back from the phone with no window open.
         if connection == .idle { return }
