@@ -64,8 +64,6 @@ public final class Light: Identifiable {
     public var isSettled: Bool { inFlight == nil && pending == nil && target.isEmpty && !heldPowerToggle }
 
     public static let targetTimeout: Duration = .seconds(2)
-    /// The longest a check made while the app is closed holds the bulb from the phone.
-    static let checkDeadline: Duration = .seconds(10)
 
     /// On, or asked to be. A light told to turn on before its first state counts, so what follows the power reaches it.
     var isHeadedOn: Bool { (target.isOn ?? reported?.isOn ?? false) != heldPowerToggle }
@@ -88,13 +86,6 @@ public final class Light: Identifiable {
     private var reportedIsCurrent = false
     /// A power toggle made while `reported` is not current, waiting for the bulb's report to decide it.
     private var heldPowerToggle = false
-    /// A check made while the app is closed owns the connection: it only reads, then lets go, at the latest by its
-    /// deadline. Only the check letting go, the app opening, or the user acting ends that. A change of `connection`
-    /// does not, because a drop from an older session can arrive after the check began and before its own session
-    /// connects.
-    private var checkOwnsConnection = false
-    /// Counts connects, so a read or a check deadline acts only on the connection that started it.
-    private var connectToken = 0
 
     init(
         id: BulbID,
@@ -129,7 +120,7 @@ public final class Light: Identifiable {
     /// until the bulb reports on the new connection the toggle is held: it shows at once, a second press undoes
     /// it, and the report decides which way it goes.
     public func togglePower() {
-        if !reportedIsCurrent { takeOver() }
+        if !reportedIsCurrent { reconnectIfDropped() }
         guard !reportedIsCurrent, connection.awaitsReport else { return setPower(!(requested?.isOn ?? false)) }
         heldPowerToggle.toggle()
     }
@@ -151,7 +142,6 @@ public final class Light: Identifiable {
     // MARK: Write path
 
     private func enqueue(_ patch: LightPatch) {
-        checkOwnsConnection = false
         // A later scene or power change says outright what the light should be, so it replaces a held toggle.
         if patch.isOn != nil { heldPowerToggle = false }
         for field in patch.movedFields { expiryTokens[field] = nil }
@@ -165,10 +155,7 @@ public final class Light: Identifiable {
     }
 
     private func flush() {
-        // A check only reads: intents left queued wait for the app or a new intent, rather than overwriting what the
-        // Hue app set since. Whatever calls this, a check's connection neither carries the queue nor gets replaced
-        // by a reconnect for it, which would also void the check's deadline.
-        guard !checkOwnsConnection, inFlight == nil, let patch = pending, let link else { return }
+        guard inFlight == nil, let patch = pending, let link else { return }
         guard connection == .connected else {
             reconnectIfDropped()
             return
@@ -237,23 +224,15 @@ public final class Light: Identifiable {
         if let requested { setPower(!requested.isOn) }
     }
 
-    /// - Parameter token: `connectToken` when the connection came up. A release and a new check can land before
-    ///   this runs or while it waits, and that later connection is not this read's to decide or end.
-    private func readState(_ token: Int) async {
-        defer {
-            if checkOwnsConnection, connectToken == token { letGoAfterCheck() }
-        }
-        guard connectToken == token else { return }
+    private func readState() async {
         do {
             guard let data = try await link?.readState(of: id) else { return }
             let state = try HueCodec.decodeState(data)
-            guard connectToken == token else { return }
             linkLog.notice("\(self.id, privacy: .public) reports \(state.isOn ? "on" : "off", privacy: .public)")
             receive(state)
         } catch {
             linkLog.notice(
                 "\(self.id, privacy: .public) first read failed: \(String(describing: error), privacy: .public)")
-            guard connectToken == token else { return }
             if error as? LinkError == .notPaired {
                 if connection != .waitingForBluetooth { connection = .needsPairing }
                 return
@@ -269,44 +248,8 @@ public final class Light: Identifiable {
     /// The store calls this only while Bluetooth is on. Before that, the link has nothing to connect with.
     func connect() {
         guard let link else { return }
-        connectToken += 1
         connection = .connecting
         link.connect(id)
-    }
-
-    /// Connects only to read the bulb's state, then lets go again. A failed connect stays quiet: nothing is on
-    /// screen, and opening the app reconnects.
-    func check() {
-        switch connection {
-        case .idle, .unreachable:
-            checkOwnsConnection = true
-            connect()
-            let token = connectToken
-            // A read the bulb never answers, or a stale drop from an older session that cleared the flag above and
-            // left the check's own session pending or up, would otherwise hold the bulb from the phone. The light's
-            // state cannot tell that session apart, so the deadline cancels it whatever the state says.
-            Task { [weak self, sleep] in
-                try? await sleep(Self.checkDeadline)
-                guard let self, self.connectToken == token, self.checkOwnsConnection else { return }
-                self.letGoAfterCheck()
-            }
-        case .waitingForBluetooth, .connecting, .connected, .needsPairing: break
-        }
-    }
-
-    private func letGoAfterCheck() {
-        checkOwnsConnection = false
-        release()
-    }
-
-    /// The app opened or the user acted, so a check's connection, up or on its way, becomes the app's. Only these
-    /// take a check over: a reconnect that a failed write starts must not, or the check would send the old queue.
-    func takeOver() {
-        let checking = checkOwnsConnection
-        checkOwnsConnection = false
-        // The check skipped what was queued when it connected.
-        if checking, connection == .connected { flush() }
-        reconnectIfDropped()
     }
 
     func reconnectIfDropped() {
@@ -348,8 +291,7 @@ public final class Light: Identifiable {
     func linkConnected() {
         connection = .connected
         flush()
-        let token = connectToken
-        Task { await readState(token) }
+        Task { await readState() }
     }
 
     func linkNotified(_ data: Data) {
@@ -358,7 +300,6 @@ public final class Light: Identifiable {
 
     func linkDisconnected(_ error: LinkError?) {
         let wasConnected = connection == .connected
-        let checking = checkOwnsConnection
         switch error {
         case nil:
             // The drop `retry` asked for arrives after its reconnect began; the link holds that reconnect until
@@ -368,8 +309,7 @@ public final class Light: Identifiable {
         // A refused link the bulb drops later still needs pairing: reading it as unreachable would hide the steps,
         // and a reconnect on sight would raise the pairing prompt unasked.
         case .unreachable where connection == .needsPairing, .other where connection == .needsPairing: break
-        // A failed check stays quiet: idle keeps the last state seen marked unconfirmed, and reopening reconnects.
-        case .unreachable, .other: connection = checking ? .idle : .unreachable
+        case .unreachable, .other: connection = .unreachable
         }
         // Intents queued behind a write that the drop failed reconnect here. A failed connect must not, or it
         // would retry forever.

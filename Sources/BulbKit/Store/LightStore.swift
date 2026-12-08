@@ -42,9 +42,6 @@ public final class LightStore {
     private var idleToken = 0
     /// True from the idle release until the app is in use again.
     private var released = false
-    /// Lights that needed pairing since the release. A check would raise the pairing prompt again every time, with
-    /// no window open to explain it, so they wait for the app.
-    private var unpaired: Set<BulbID> = []
     private var discovering = false
     private var rescanPending = false
     /// Bulbs tried on sight within the last `rescanDelay`, which wait out the rest of it before the next try.
@@ -116,9 +113,8 @@ public final class LightStore {
         idleToken += 1
         if inUse {
             released = false
-            unpaired = []
             updateScanning()
-            for light in lights { light.takeOver() }
+            for light in lights { light.reconnectIfDropped() }
             return
         }
         let token = idleToken
@@ -126,38 +122,12 @@ public final class LightStore {
             try? await sleep(idleDisconnectDelay)
             guard let self, self.idleToken == token, !self.inUse else { return }
             self.released = true
-            // The release turns them idle, which would hide that they need pairing.
-            self.unpaired = Set(self.lights.filter { $0.connection == .needsPairing }.map(\.id))
             self.updateScanning()
             for light in self.lights { light.release() }
-            // After a login start no light has reported yet, and the icon would read off until the first check.
-            self.checkReleasedLights { $0.reported == nil }
-            self.scheduleCheck(token)
-        }
-    }
-
-    public static let checkInterval: Duration = .seconds(300)
-
-    /// While released, reads each light's state and lets go again, so the menu bar follows changes made elsewhere.
-    /// The app also calls this on wake.
-    public func checkReleasedLights() { checkReleasedLights { _ in true } }
-
-    private func checkReleasedLights(where wanted: (Light) -> Bool) {
-        guard released, bluetooth == .on else { return }
-        for light in lights where wanted(light) && !unpaired.contains(light.id) { light.check() }
-    }
-
-    private func scheduleCheck(_ token: Int) {
-        Task { [weak self, sleep] in
-            try? await sleep(Self.checkInterval)
-            guard let self, self.idleToken == token, self.released else { return }
-            self.checkReleasedLights()
-            self.scheduleCheck(token)
         }
     }
 
     private func connectionChanged(_ light: Light) {
-        if released, light.connection == .needsPairing { unpaired.insert(light.id) }
         updateScanning()
         if light.connection == .unreachable { scheduleRescan() }
     }
