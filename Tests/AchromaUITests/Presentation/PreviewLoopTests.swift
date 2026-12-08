@@ -42,6 +42,15 @@ struct PreviewLoopTests {
         #expect(worst.gap * 255 < 2, "\(effect)'s loop is \(worst.gap * 255)/255 off the preview at \(worst.time)")
     }
 
+    /// A dot's layer takes its rate as a `Float` and the orb's clock as a `Double`. Any gap between the two adds up:
+    /// a week at the default speed put a Sparkle dot 20/255 off the orb.
+    @Test func theDotAndTheOrbRunAtTheSameRate() {
+        for speed in UInt8.min...UInt8.max {
+            let rate = EffectClock.rate(speed: speed)
+            #expect(Double(Float(rate)) == rate, "speed \(speed): the layer runs at \(Float(rate)), the orb at \(rate)")
+        }
+    }
+
     @Test func aLoopTakesItsPeriodInEffectTimeAtTheEffectSpeed() {
         let loop = Effect.prism.previewLoop
         #expect(loop.period == 9)
