@@ -50,7 +50,9 @@ final class DotView: NSView {
         dot.shadowOffset = .zero
         layer?.addSublayer(dot)
         NSWorkspace.shared.notificationCenter.addObserver(
-            self, selector: #selector(restartAfterWake), name: NSWorkspace.didWakeNotification, object: nil)
+            self, selector: #selector(restartFromClock), name: NSWorkspace.didWakeNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(restartFromClock), name: .NSSystemClockDidChange, object: nil)
     }
 
     @available(*, unavailable)
@@ -59,9 +61,10 @@ final class DotView: NSView {
     /// The dot sits inside the effect row's button and must let the row take its clicks.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Core Animation's clock stops while the Mac sleeps, and the effect clock does not, so after a wake every loop is
-    /// behind the orb by the time asleep: 162/255 for Prism after a 23-minute sleep.
-    @objc private func restartAfterWake() {
+    /// Core Animation's clock stops while the Mac sleeps, and setting the time moves only the effect clock. Either
+    /// leaves every loop off the orb by the jump: for Prism, 162/255 after 23 minutes, found by moving the wall clock in
+    /// a test rather than by sleeping the Mac.
+    @objc private func restartFromClock() {
         guard let shown else { return }
         self.shown = nil
         show(shown.effect, speed: shown.speed, moving: shown.moving)
