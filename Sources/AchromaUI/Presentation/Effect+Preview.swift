@@ -13,14 +13,13 @@ enum EffectClock {
 
 /// One period of an effect's preview, for a player that repeats it on its own.
 struct PreviewLoop {
-    /// Samples per effect second. Core Animation interpolates between them.
+    /// Roughly how many samples per effect second. Core Animation interpolates between them.
     static let sampleRate = 20.0
 
-    /// The preview at 0, 1/20, 2/20, ... effect seconds. The color after the last is the first again.
-    let colors: [RGB]
-
     /// In effect seconds.
-    var period: Double { Double(colors.count) / Self.sampleRate }
+    let period: Double
+    /// Evenly spaced over one period from 0. The color after the last is the first again.
+    let colors: [RGB]
 
     /// Seconds one pass takes at this speed.
     func duration(speed: UInt8) -> Double { period / EffectClock.rate(speed: speed) }
@@ -48,28 +47,26 @@ extension Effect {
 
     var previewLoop: PreviewLoop {
         let count = Int((previewPeriod * PreviewLoop.sampleRate).rounded())
-        return PreviewLoop(colors: (0..<count).map { preview(at: Double($0) / PreviewLoop.sampleRate) })
+        let step = previewPeriod / Double(count)
+        return PreviewLoop(period: previewPeriod, colors: (0..<count).map { preview(at: Double($0) * step) })
     }
 
-    /// Seconds of effect time after which `preview(at:)` comes back to where it was, near enough that a loop of that
-    /// length has no visible seam. Most previews are sums of sines that never repeat exactly on the 20 Hz sample grid, so
-    /// each value is the shortest whole number of samples whose second pass stays within 2/255 of `preview(at:)` on every
-    /// channel; Prism, Sunrise, and Sunset repeat exactly. A loop cut where a sine only crosses its starting value, going
-    /// the other way, has no jump at the seam but turns the drift around, so the error is checked over the whole second
-    /// pass, not just at the seam. `PreviewLoopTests` holds every value to that and names a passing period when one fails.
+    /// Seconds of effect time after which `preview(at:)` repeats exactly. For the sines that is 2π over the largest
+    /// frequency every one of them is a whole multiple of. A loop of any other length drifts from the clock: a 18.15 s
+    /// Sparkle loop showed a color up to 79/255 away from the orb's at the same moment.
     private var previewPeriod: Double {
         switch self {
-        case .candle: 17.95
-        case .fireplace: 188.5
-        case .prism: 9
-        case .sunrise, .sunset: 12.5
-        case .sparkle: 18.15
-        case .opal: 12.55
-        case .glisten: 2.1
-        case .underwater: 62.85
-        case .cosmos: 10.45
-        case .sunbeam: 4.2
-        case .enchant: 8.95
+        case .candle: 2 * .pi / 0.7  // 7, 13.3, and 23.1 per second
+        case .fireplace: 2 * .pi / 0.1  // 1.7, 5.3, and 9.1
+        case .prism: 9  // 40 degrees of hue a second
+        case .sunrise, .sunset: 12.5  // 0.08 of the way a second
+        case .sparkle: 2 * .pi / 9
+        case .opal: 2 * .pi / 0.5
+        case .glisten: 2 * .pi / 3
+        case .underwater: 2 * .pi / 0.1  // 0.9 and 2.3
+        case .cosmos: 2 * .pi / 0.6
+        case .sunbeam: 2 * .pi / 1.5
+        case .enchant: 2 * .pi / 0.7
         }
     }
 
