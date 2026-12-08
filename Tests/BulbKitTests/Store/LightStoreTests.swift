@@ -25,7 +25,12 @@ final class FakeLink: BulbLink {
         connects.append(bulb)
         if !powered { send(.disconnected(bulb, .unreachable)) }
     }
-    func disconnect(_ bulb: BulbID) { disconnects.append(bulb) }
+    /// As `CoreBluetoothLink.end` does, a requested disconnect ends the session at once.
+    func disconnect(_ bulb: BulbID) {
+        disconnects.append(bulb)
+        ready.remove(bulb)
+    }
+    func isReady(_ bulb: BulbID) -> Bool { ready.contains(bulb) }
     func setScanning(_ wanted: Bool) {
         if wanted, !scanning { scanStarts += 1 }
         scanning = wanted

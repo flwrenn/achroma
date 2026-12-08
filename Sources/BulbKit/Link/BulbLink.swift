@@ -41,6 +41,9 @@ public protocol BulbLink: AnyObject {
     /// Only valid once `.bluetooth(.on)` arrived; earlier it reports the bulb unreachable.
     func connect(_ bulb: BulbID)
     func disconnect(_ bulb: BulbID)
+    /// Whether the bulb's session is up now. A `.connected` event can be read after the session it announced ended,
+    /// or before a newer one is up, so the event alone does not say a link is there.
+    func isReady(_ bulb: BulbID) -> Bool
     /// Scans for bulbs advertising service FE0F exactly while wanted and Bluetooth is on. The store decides when.
     func setScanning(_ wanted: Bool)
     /// Writes to the bulb's 0007 with response. Throws `.unreachable` when no link carried the write to an answer:

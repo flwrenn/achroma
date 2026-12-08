@@ -221,6 +221,9 @@ public final class LightStore {
             // and an idle one for the app to open. Nothing on screen, nothing reconnects.
             if inUse, light.connection == .unreachable { retryOnSight(light) }
         case let .connected(id):
+            // The event may come from a session that has since ended, after an idle release or a quick reopen. Only a
+            // session that is up now carries writes, and the next one sends its own event.
+            guard link.isReady(id) else { return }
             light(id)?.linkConnected()
         case let .state(id, data):
             light(id)?.linkNotified(data)
