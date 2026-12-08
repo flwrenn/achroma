@@ -54,16 +54,30 @@ struct EffectDotTests {
         view.layer?.sublayers?.first?.animation(forKey: "backgroundColor") as? CAKeyframeAnimation
     }
 
-    /// Core Animation's clock stops while the Mac sleeps, and the effect clock does not. After a wake the loop must
-    /// start again from the clock, or every dot stays behind the orb by the time asleep.
-    @Test func aWakeStartsTheLoopAgainFromTheClock() throws {
+    /// What moves the effect clock without moving Core Animation's.
+    enum ClockJump: CaseIterable {
+        /// Core Animation's clock stops while the Mac sleeps, and the effect clock does not.
+        case wake
+        /// Setting the time, by hand or from a time server, moves the effect clock alone.
+        case clockSet
+
+        @MainActor func post() {
+            switch self {
+            case .wake: NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+            case .clockSet: NotificationCenter.default.post(name: .NSSystemClockDidChange, object: nil)
+            }
+        }
+    }
+
+    /// After the effect clock jumps, the loop must start again from it, or every dot stays off the orb by the jump.
+    @Test(arguments: ClockJump.allCases) func aClockJumpStartsTheLoopAgainFromTheClock(jump: ClockJump) throws {
         let view = DotView()
         view.show(.prism, speed: Effect.defaultSpeed, moving: true)
         let before = try #require(Self.loop(of: view)).beginTime
         Thread.sleep(forTimeInterval: 0.05)
-        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        jump.post()
         let after = try #require(Self.loop(of: view)).beginTime
-        #expect(after > before, "the loop kept the start it had before the sleep")
+        #expect(after > before, "the loop kept the start it had before the \(jump)")
     }
 
     /// `PreviewLoopTests` checks the loop played in straight lines from color to color and back to the first. This is
