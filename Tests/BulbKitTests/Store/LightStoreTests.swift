@@ -569,6 +569,25 @@ struct LightStoreTests {
         #expect(link.writes.last == hex("020114"), "the intent stalled until the app opened")
     }
 
+    /// The new connection can come up before the write the release cut off reports its failure. That failure belongs
+    /// to the old connection, so the intent queued behind it goes out on the new one.
+    @Test func anOldWriteFailingAfterTheNewConnectionDoesNotStallIt() async {
+        light.setBrightness(Brightness(raw: 10)!)
+        await eventually { link.writesWaiting == 1 }
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { light.connection == .idle }
+        light.setBrightness(Brightness(raw: 20)!)
+        await eventually { link.connects.count == 2 }
+        link.send(.disconnected(bulb, nil))
+        link.send(.connected(bulb))
+        await eventually { light.connection == .connected }
+        link.completeWrite(throwing: .unreachable)
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("020114"), "the intent waited for a drop that had already come")
+    }
+
     /// Releases the bulb as the idle timer does and lets the drop arrive.
     func release() async {
         store.setInUse(false)
