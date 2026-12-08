@@ -84,9 +84,10 @@ struct EffectDotTests {
         window.contentView?.addSubview(view)
         view.show(.prism, speed: Effect.defaultSpeed, moving: true)
         CATransaction.flush()
-        // As if Core Animation's clock had stood still for 23 minutes while the effect clock ran on.
+        // As if Core Animation's clock had stood still for a third of a pass while the effect clock ran on. Two thirds
+        // ahead is the same place in the loop, and keeps the layer's time past the loop's start, so the loop still plays.
         let layer = try #require(view.layer?.sublayers?.first)
-        layer.beginTime += 1380
+        layer.timeOffset += 2 * Effect.prism.previewLoop.period / 3
         CATransaction.flush()
         #expect(try Self.gapFromClock(view, .prism, speed: Effect.defaultSpeed) > 10)
 
