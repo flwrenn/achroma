@@ -154,6 +154,9 @@ public final class Light: Identifiable {
             with: LightPatch(isOn: patch.isOn, brightness: patch.brightness, color: patch.color, effect: patch.effect))
         pending = pending.map { $0.merged(with: patch) } ?? patch
         flush()
+        // The idle release may still be finishing a write it cut off, and that write leaves the queue for the app.
+        // This intent is the user acting, so it reconnects now instead of waiting behind the write.
+        if inFlight != nil, connection == .idle { connect() }
     }
 
     private func flush() {
