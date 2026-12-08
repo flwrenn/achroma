@@ -18,7 +18,7 @@ enum Ticking {
 /// per frame, such as the orb's live color. Each tick re-lays out and redraws the window, so for a loop of colors known in
 /// advance use a Core Animation loop as `EffectDot` does, which the window server plays with no work in the app.
 /// `scripts/check.sh lint` rejects `TimelineView`, `phaseAnimator`, `keyframeAnimator`, and `repeatForever` anywhere
-/// but here, and an explicit Core Animation animation (`CA…Animation`) anywhere but in `EffectDot.swift`.
+/// but here, and an explicit Core Animation animation or display link anywhere but in `EffectDot.swift`.
 struct Clock<Content: View>: View {
     let interval: TimeInterval
     var running = true

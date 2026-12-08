@@ -30,7 +30,7 @@ lint() {
 		echo "Animate through Clock or Pulse in Sources/AchromaUI/Controls/Clock.swift, which stop while the window is off screen." >&2
 		exit 1
 	fi
-	if grep -rnE --include='*.swift' 'CA[A-Za-z]*Animation' Sources |
+	if grep -rnE --include='*.swift' '\bCA(DisplayLink|Transition|[A-Za-z]*Animation)\b' Sources |
 		grep -v '^Sources/AchromaUI/Controls/EffectDot.swift:'; then
 		echo "Play a precomputed color loop the way EffectDot does, or animate through Clock in Sources/AchromaUI/Controls/Clock.swift." >&2
 		exit 1
