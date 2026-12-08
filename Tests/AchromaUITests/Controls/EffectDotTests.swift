@@ -91,4 +91,25 @@ struct EffectDotTests {
         #expect(values.count == Effect.sparkle.previewLoop.colors.count + 1)
         #expect(values.first == values.last, "the loop does not blend back to its first color")
     }
+
+    /// A dragged speed slider changes the speed many times a second. Adding the loops again on each step sends every
+    /// dot's keyframes to Core Animation again: about 25 ms a step for the 12 dots in a release build. The loop stays,
+    /// and the dot still agrees with the orb at the new speed.
+    @Test func aSpeedChangeKeepsTheLoopAndMovesToTheNewSpeed() throws {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 50, height: 50), styleMask: [], backing: .buffered, defer: false)
+        let view = DotView()
+        window.contentView?.addSubview(view)
+        view.show(.prism, speed: Effect.defaultSpeed, moving: true)
+        CATransaction.flush()
+        let before = try #require(Self.loop(of: view))
+        view.show(.prism, speed: 220, moving: true)
+        CATransaction.flush()
+        #expect(Self.loop(of: view) === before, "the speed change added the loop again")
+
+        let shown = try #require(view.layer?.sublayers?.first?.presentation()?.backgroundColor?.components)
+        let clock = Effect.prism.preview(at: EffectClock.time(.now, speed: 220))
+        let gap = max(abs(shown[0] - clock.r), abs(shown[1] - clock.g), abs(shown[2] - clock.b))
+        #expect(gap * 255 < 3, "the dot is \(gap * 255)/255 off the orb at the new speed")
+    }
 }
