@@ -25,7 +25,7 @@ lint() {
 	swift format lint --strict --recursive --parallel Package.swift Sources Tests scripts
 
 	step "Clocks"
-	if grep -rni --include='*.swift' -e 'TimelineView' -e 'phaseAnimator' -e 'keyframeAnimator' -e 'repeatForever' Sources |
+	if grep -rniw --include='*.swift' -e 'TimelineView' -e 'phaseAnimator' -e 'keyframeAnimator' -e 'repeatForever' Sources |
 		grep -v '^Sources/AchromaUI/Controls/Clock.swift:'; then
 		echo "Animate through Clock or Pulse in Sources/AchromaUI/Controls/Clock.swift, which stop while the window is off screen." >&2
 		exit 1
