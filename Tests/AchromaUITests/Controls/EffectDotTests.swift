@@ -69,15 +69,31 @@ struct EffectDotTests {
         }
     }
 
-    /// After the effect clock jumps, the loop must start again from it, or every dot stays off the orb by the jump.
-    @Test(arguments: ClockJump.allCases) func aClockJumpStartsTheLoopAgainFromTheClock(jump: ClockJump) throws {
+    /// How far the dot's color is from the orb's at this moment, in 255ths.
+    static func gapFromClock(_ view: DotView, _ effect: Effect, speed: UInt8) throws -> Double {
+        let shown = try #require(view.layer?.sublayers?.first?.presentation()?.backgroundColor?.components)
+        let clock = effect.preview(at: EffectClock.time(.now, speed: speed))
+        return max(abs(shown[0] - clock.r), abs(shown[1] - clock.g), abs(shown[2] - clock.b)) * 255
+    }
+
+    /// After the effect clock jumps ahead of Core Animation's, the dot must catch up with the orb.
+    @Test(arguments: ClockJump.allCases) func aClockJumpBringsTheDotBackToTheOrb(jump: ClockJump) throws {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 50, height: 50), styleMask: [], backing: .buffered, defer: false)
         let view = DotView()
+        window.contentView?.addSubview(view)
         view.show(.prism, speed: Effect.defaultSpeed, moving: true)
-        let before = try #require(Self.loop(of: view)).beginTime
-        Thread.sleep(forTimeInterval: 0.05)
+        CATransaction.flush()
+        // As if Core Animation's clock had stood still for 23 minutes while the effect clock ran on.
+        let layer = try #require(view.layer?.sublayers?.first)
+        layer.beginTime += 1380
+        CATransaction.flush()
+        #expect(try Self.gapFromClock(view, .prism, speed: Effect.defaultSpeed) > 10)
+
         jump.post()
-        let after = try #require(Self.loop(of: view)).beginTime
-        #expect(after > before, "the loop kept the start it had before the \(jump)")
+        CATransaction.flush()
+        let gap = try Self.gapFromClock(view, .prism, speed: Effect.defaultSpeed)
+        #expect(gap < 3, "the dot is \(gap)/255 off the orb after the \(jump)")
     }
 
     /// `PreviewLoopTests` checks the loop played in straight lines from color to color and back to the first. This is
