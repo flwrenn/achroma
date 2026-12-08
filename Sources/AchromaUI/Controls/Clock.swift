@@ -5,10 +5,17 @@ extension EnvironmentValues {
     @Entry var isOnScreen = true
 }
 
-/// The only way a view animates on its own clock: it ticks while `running`, its window or panel is on screen, and
-/// Reduce Motion is off. A `TimelineView` knows nothing of the window, and SwiftUI keeps a closed window's views. A
+/// Whether an animation on its own clock moves. A `TimelineView` knows nothing of the window, and SwiftUI keeps a closed window's views. A
 /// running effect kept a closed or hidden window redrawing 30 times a second, at 10% of a core on `--simulate` and
-/// 25% in an installed app left running for days. `scripts/check.sh lint` rejects a `TimelineView` anywhere else.
+/// 25% in an installed app left running for days.
+enum Ticking {
+    static func moves(running: Bool, onScreen: Bool, reduceMotion: Bool) -> Bool {
+        running && onScreen && !reduceMotion
+    }
+}
+
+/// The only way a view animates on its own clock, ticking while `Ticking.moves`. `scripts/check.sh lint` rejects a
+/// `TimelineView` anywhere else.
 struct Clock<Content: View>: View {
     let interval: TimeInterval
     var running = true
@@ -16,14 +23,16 @@ struct Clock<Content: View>: View {
     @Environment(\.isOnScreen) private var isOnScreen
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var moves: Bool { Ticking.moves(running: running, onScreen: isOnScreen, reduceMotion: reduceMotion) }
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: interval, paused: !running || !isOnScreen || reduceMotion)) {
+        TimelineView(.animation(minimumInterval: interval, paused: !moves)) {
             content($0.date)
         }
     }
 }
 
-/// Fades the view in and out, for a state on its way, while its window is on screen and Reduce Motion is off.
+/// Fades the view in and out, for a state on its way, while `Ticking.moves`.
 /// Scoped to the view it modifies. A `withAnimation(.repeatForever)` once swept the sidebar's launch layout into the
 /// same endless transaction, so the sidebar bounced for as long as the app ran.
 struct Pulse: ViewModifier {
@@ -31,7 +40,7 @@ struct Pulse: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        if isOnScreen && !reduceMotion {
+        if Ticking.moves(running: true, onScreen: isOnScreen, reduceMotion: reduceMotion) {
             content.phaseAnimator([1.0, 0.25]) { content, opacity in
                 content.opacity(opacity)
             } animation: { _ in
