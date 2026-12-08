@@ -206,8 +206,8 @@ public final class LightStore {
             }
             // The scan runs while a light is not connected, so a bulb switched off at the wall and on again is seen
             // when it comes back. Only an unreachable light reconnects: one that needs pairing waits for the user,
-            // and an idle one for the app to open.
-            if !released, light.connection == .unreachable { light.retry() }
+            // and an idle one for the app to open. Nothing on screen, nothing reconnects.
+            if inUse, light.connection == .unreachable { light.retry() }
         case let .connected(id):
             light(id)?.linkConnected()
         case let .state(id, data):
