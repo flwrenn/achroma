@@ -28,8 +28,8 @@ final class DotView: NSView {
 
     private let dot = CALayer()
     private var shown: Shown?
-    /// Kept so a change of speed only retimes the animation. Building all 12 loops takes about 4 ms, too much for
-    /// every step of a dragged speed slider.
+    /// Kept so a change of speed only retimes the animation. Building all 12 loops takes 2 to 5 ms in a debug build, too
+    /// much for every step of a dragged speed slider.
     private var loop: (effect: Effect, preview: PreviewLoop, colors: [CGColor])?
 
     private struct Shown: Equatable {
