@@ -13,8 +13,9 @@ enum EffectClock {
 
 /// One period of an effect's preview, for a player that repeats it on its own.
 struct PreviewLoop {
-    /// Roughly how many samples per effect second. Core Animation interpolates between them.
-    static let sampleRate = 20.0
+    /// Roughly how many samples per effect second. Core Animation blends between them in straight lines, so at 20
+    /// Sparkle's flash peaked between samples and played 15/255 dimmer than the orb's, and Candle lost 6/255.
+    static let sampleRate = 60.0
 
     /// In effect seconds.
     let period: Double
