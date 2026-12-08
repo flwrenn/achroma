@@ -86,7 +86,7 @@ public final class Light: Identifiable {
     private var reportedIsCurrent = false
     /// A power toggle made while `reported` is not current, waiting for the bulb's report to decide it.
     private var heldPowerToggle = false
-    /// Counts connects, so a first read decides only for the connection that started it.
+    /// Counts connects, so a first read decides, and a failed write waits for a drop, only for its own connection.
     private var connectToken = 0
 
     init(
