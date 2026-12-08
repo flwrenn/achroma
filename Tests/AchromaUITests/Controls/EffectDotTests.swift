@@ -49,4 +49,20 @@ struct EffectDotTests {
         let gap = max(abs(shown[0] - clock.r), abs(shown[1] - clock.g), abs(shown[2] - clock.b))
         #expect(gap * 255 < 3, "the dot is \(gap * 255)/255 off the orb after a commit 250 ms late")
     }
+
+    static func loop(of view: DotView) -> CAKeyframeAnimation? {
+        view.layer?.sublayers?.first?.animation(forKey: "backgroundColor") as? CAKeyframeAnimation
+    }
+
+    /// Core Animation's clock stops while the Mac sleeps, and the effect clock does not. After a wake the loop must
+    /// start again from the clock, or every dot stays behind the orb by the time asleep.
+    @Test func aWakeStartsTheLoopAgainFromTheClock() throws {
+        let view = DotView()
+        view.show(.prism, speed: Effect.defaultSpeed, moving: true)
+        let before = try #require(Self.loop(of: view)).beginTime
+        Thread.sleep(forTimeInterval: 0.05)
+        NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.didWakeNotification, object: nil)
+        let after = try #require(Self.loop(of: view)).beginTime
+        #expect(after > before, "the loop kept the start it had before the sleep")
+    }
 }
