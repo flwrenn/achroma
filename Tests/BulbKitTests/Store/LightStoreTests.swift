@@ -77,6 +77,9 @@ final class FakeLink: BulbLink {
         continuation.yield(event)
     }
 
+    /// An event the link sent before what the test did since, still on its way: it changes nothing in the link.
+    func deliverLate(_ event: LinkEvent) { continuation.yield(event) }
+
     /// What `CoreBluetoothLink.end` does when a bulb's link dies: fails its write in flight as unreachable, then
     /// reports the drop with its reason.
     func drop(_ bulb: BulbID, _ error: LinkError) {
@@ -600,7 +603,7 @@ struct LightStoreTests {
         await eventually { link.connects.count == 2 }
         sleeper.fire(.seconds(30))
         await eventually { light.connection == .idle }
-        link.send(.connected(bulb))
+        link.deliverLate(.connected(bulb))
         for _ in 0..<50 { await Task.yield() }
         #expect(light.connection == .idle)
         #expect(link.writes == [hex("02010a")], "the intent went out on a connection the release closed")
@@ -610,6 +613,23 @@ struct LightStoreTests {
         link.send(.connected(bulb))
         await eventually { link.writes.count == 2 }
         #expect(link.writes.last == hex("020114"), "the intent was lost before the app opened")
+    }
+
+    /// The app can open again while the released connection's ready event and drop are still on their way. Those
+    /// belong to the closed connection, and the new one must still be taken up when it is ready.
+    @Test func aReopenWhileTheReleasedConnectionsEventsArriveTakesUpTheNewOne() async {
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { light.connection == .idle }
+        store.setInUse(true)
+        await eventually { link.connects.count == 2 }
+        link.deliverLate(.connected(bulb))
+        link.deliverLate(.disconnected(bulb, nil))
+        for _ in 0..<50 { await Task.yield() }
+        link.send(.connected(bulb))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(light.connection == .connected, "the new connection came up and the light did not take it")
     }
 
     /// Releases the bulb as the idle timer does and lets the drop arrive.
