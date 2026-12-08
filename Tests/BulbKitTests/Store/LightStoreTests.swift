@@ -381,6 +381,29 @@ struct LightStoreTests {
         #expect(link.scanStarts == starts, "a bulb that keeps refusing restarted the scan at every failure")
     }
 
+    /// The bulb connects and drops again before it reports. Each drop starts a fresh scan that reports the bulb at
+    /// once, so without a pause per bulb it would reconnect as fast as it fails.
+    @Test func aBulbThatKeepsDroppingIsTriedAgainOnlyAfterTwentySeconds() async {
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { light.connection == .connecting }
+        link.send(.connected(bulb))
+        await eventually { light.connection == .connected }
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects.count == 2, "a bulb that keeps dropping was reconnected at once, over and over")
+
+        let starts = link.scanStarts
+        sleeper.fire(.seconds(20))
+        await eventually { link.scanStarts > starts }
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { link.connects.count == 3 }
+    }
+
     @Test func noScanIsRestartedWithNothingOnScreen() async {
         link.drop(bulb, .unreachable)
         await eventually { light.connection == .unreachable }
