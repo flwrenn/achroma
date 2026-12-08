@@ -96,6 +96,10 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
         end(bulb.uuid, error: nil)
     }
 
+    public func isReady(_ bulb: BulbID) -> Bool {
+        if case .ready = sessions[bulb.uuid]?.stage { true } else { false }
+    }
+
     public func setScanning(_ wanted: Bool) {
         scanWanted = wanted
         applyScanning()

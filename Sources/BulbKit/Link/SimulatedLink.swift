@@ -78,6 +78,8 @@ public final class SimulatedLink: BulbLink {
         continuation.yield(.disconnected(bulb, nil))
     }
 
+    public func isReady(_ bulb: BulbID) -> Bool { connected.contains(bulb) }
+
     public func write(_ data: Data, to bulb: BulbID) async throws {
         guard connected.contains(bulb), let index = bulbs.firstIndex(where: { $0.id == bulb }) else {
             throw LinkError.unreachable
