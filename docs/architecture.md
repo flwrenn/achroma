@@ -301,6 +301,11 @@ One LCA012 bulb exists. Everything that needs a second bulb is proven only on th
 - the order in which the lights of a group change
 - bulbs that are not color bulbs: every light is treated as a color light
 
+One bulb would be enough for these, but they are also proven only on the fake link, because their timing is hard to arrange by hand:
+
+- a write the idle release cuts off, which leaves its queue for the app, and an intent sent while that write finishes, which reconnects
+- a first read from an earlier connection arriving after a release and a reopen
+
 ## Scenes
 
 ```swift
