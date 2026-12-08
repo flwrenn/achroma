@@ -235,6 +235,7 @@ public final class Light: Identifiable {
     /// - Parameter token: `connectToken` when the connection came up. A reply can land after a newer connection
     ///   began, and the state it carries is from before that connection, so it decides nothing for it.
     private func readState(_ token: Int) async {
+        guard connectToken == token else { return }
         do {
             guard let data = try await link?.readState(of: id) else { return }
             let state = try HueCodec.decodeState(data)
