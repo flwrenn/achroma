@@ -261,7 +261,7 @@ Memory: `UserDefaults` key `lights` holds the remembered bulbs and their names a
 
 `sleep` is injected so tests fire the 2 s target timeout and the idle delay by hand.
 
-Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it. Nothing else connects a released light, so the phone's Hue app can reach the bulbs until Achroma opens again. For that reason the menu bar icon does not show whether a light is on (see App below).
+Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it. Nothing else connects a released light, so the phone's Hue app can reach the bulbs until Achroma opens again. A write the release cuts off leaves whatever was queued behind it for the app to send when it opens, or for the next intent, instead of reconnecting for it. For that reason the menu bar icon does not show whether a light is on (see App below).
 
 ## LightTarget (what the controls act on)
 
@@ -335,7 +335,7 @@ struct AchromaApp: App {
 }
 ```
 
-The menu bar icon is a fixed `lightbulb` and does not show whether a light is on. Keeping that current while the app is released needs each bulb's state without holding the bulb. The advertisement does not carry it: on 2026-12-08 the Desk lamp's `FE0F` service data stayed `021cffff02032f386cb4` across on, off, and brightness changes, read by a CoreBluetooth scan after each `achroma-cli` write (model and firmware not read). The only other source is a connection, and connecting on a timer holds the bulb away from the phone's Hue app.
+The menu bar icon is a fixed `lightbulb` and does not show whether a light is on. Keeping that current while the app is released needs each bulb's state without holding the bulb. The one bulb measured does not advertise it: on 2026-12-08 the Desk lamp's `FE0F` service data stayed `021cffff02032f386cb4` across on, off, and brightness changes, read by a CoreBluetooth scan after each `achroma-cli` write, on an LCA012 with software 1.164.2 (read from its Device Information service). Other models and firmware were not tried. The only other source is a connection, and connecting on a timer holds the bulb away from the phone's Hue app.
 
 Views read `store.target`, `store.lights`, and `store.bluetooth`, and call intents on a `LightTarget`. `Presentation` decides the name, the status line, the alert, and what fills the controls area for a target, in one place. No view imports CoreBluetooth.
 
