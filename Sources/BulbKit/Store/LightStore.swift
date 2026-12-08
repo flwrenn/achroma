@@ -46,6 +46,7 @@ public final class LightStore {
     /// no window open to explain it, so they wait for the app.
     private var unpaired: Set<BulbID> = []
     private var discovering = false
+    private var rescanPending = false
 
     /// - Parameter defaults: where the lights and the selection are remembered. `nil` remembers nothing.
     public init(
@@ -156,6 +157,25 @@ public final class LightStore {
     private func connectionChanged(_ light: Light) {
         if released, light.connection == .needsPairing { unpaired.insert(light.id) }
         updateScanning()
+        if light.connection == .unreachable { scheduleRescan() }
+    }
+
+    public static let rescanDelay: Duration = .seconds(20)
+
+    /// CoreBluetooth reports each bulb once per scan. A bulb seen before its light gave up, while a reconnect still
+    /// failed or another missing light kept the scan going, would not be seen again, so the scan starts over. At most
+    /// once per delay, so a bulb that keeps refusing is tried about every 20 s, not at every failure.
+    private func scheduleRescan() {
+        guard !rescanPending else { return }
+        rescanPending = true
+        Task { [weak self, sleep] in
+            try? await sleep(Self.rescanDelay)
+            guard let self else { return }
+            self.rescanPending = false
+            guard self.inUse, self.lights.contains(where: { $0.connection == .unreachable }) else { return }
+            self.link.setScanning(false)
+            self.updateScanning()
+        }
     }
 
     /// Call with `true` while the UI lists nearby bulbs to add, so they are found even with every light connected.

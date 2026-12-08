@@ -363,8 +363,8 @@ struct LightStoreTests {
         await eventually { light.connection == .unreachable }
         let starts = link.scanStarts
 
-        await eventually { sleeper.isWaiting(for: .seconds(20)) }
-        sleeper.fire(.seconds(20))
+        await eventually { sleeper.isWaiting(for: LightStore.rescanDelay) }
+        sleeper.fire(LightStore.rescanDelay)
         await eventually { link.scanStarts > starts }
         #expect(link.scanning)
     }
@@ -387,7 +387,7 @@ struct LightStoreTests {
         store.setInUse(false)
         await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
         let starts = link.scanStarts
-        sleeper.fire(.seconds(20))
+        sleeper.fire(LightStore.rescanDelay)
         for _ in 0..<50 { await Task.yield() }
         #expect(link.scanStarts == starts)
     }
