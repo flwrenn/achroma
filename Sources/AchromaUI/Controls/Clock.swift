@@ -14,8 +14,8 @@ enum Ticking {
     }
 }
 
-/// The only way a view animates on its own clock, ticking while `Ticking.moves`. `scripts/check.sh lint` rejects a
-/// `TimelineView` anywhere else.
+/// The only way a view animates on its own clock, ticking while `Ticking.moves`. `scripts/check.sh lint` rejects
+/// `TimelineView`, `phaseAnimator`, `keyframeAnimator`, and `repeatForever` anywhere else.
 struct Clock<Content: View>: View {
     let interval: TimeInterval
     var running = true
