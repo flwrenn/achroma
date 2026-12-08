@@ -54,7 +54,7 @@ struct PreviewLoopTests {
     @Test func aLoopTakesItsPeriodInEffectTimeAtTheEffectSpeed() {
         let loop = Effect.prism.previewLoop
         #expect(loop.period == 9)
-        #expect(abs(loop.duration(speed: 0) - 9 / 0.3) < 1e-9)
-        #expect(abs(loop.duration(speed: 255) - 9 / 2) < 1e-9)
+        #expect(abs(loop.duration(speed: 0) - 9 / 0.3) < 1e-5)
+        #expect(abs(loop.duration(speed: 255) - 9 / 2) < 1e-5)
     }
 }

@@ -3,8 +3,9 @@ import SwiftUI
 
 /// Effect previews run on one clock whose rate follows the effect speed, as in the mockup.
 enum EffectClock {
-    /// Effect seconds per second.
-    static func rate(speed: UInt8) -> Double { 0.3 + 1.7 * Double(speed) / 255 }
+    /// Effect seconds per second. Rounded to a `Float`, the type of a Core Animation layer's speed, so a dot's loop and
+    /// the orb run at exactly one rate. Unrounded, a Sparkle dot drifted 20/255 off the orb in a week.
+    static func rate(speed: UInt8) -> Double { Double(Float(0.3 + 1.7 * Double(speed) / 255)) }
 
     static func time(_ date: Date, speed: UInt8) -> Double {
         date.timeIntervalSinceReferenceDate * rate(speed: speed)
