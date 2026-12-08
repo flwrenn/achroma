@@ -12,6 +12,8 @@ final class FakeLink: BulbLink {
     private(set) var connects: [BulbID] = []
     private(set) var disconnects: [BulbID] = []
     private(set) var scanning = false
+    /// Each start of a scan. CoreBluetooth reports a bulb once per scan, so only a new one sees it again.
+    private(set) var scanStarts = 0
     private var writeWaiters: [(bulb: BulbID, continuation: CheckedContinuation<Void, any Error>)] = []
     private var ready: Set<BulbID> = []
     private var powered = false
@@ -29,7 +31,10 @@ final class FakeLink: BulbLink {
         for waiter in readWaiters where waiter.bulb == bulb { waiter.continuation.resume(returning: true) }
         readWaiters.removeAll { $0.bulb == bulb }
     }
-    func setScanning(_ wanted: Bool) { scanning = wanted }
+    func setScanning(_ wanted: Bool) {
+        if wanted, !scanning { scanStarts += 1 }
+        scanning = wanted
+    }
     var readFailure: LinkError?
     /// While true, reads wait for `answerReads()`.
     var holdReads = false
@@ -345,6 +350,46 @@ struct LightStoreTests {
         link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
         await eventually { store.discovered.contains { $0.id == bulb } }
         #expect(link.connects == [bulb], "the bulb was taken from the phone with nothing on screen")
+    }
+
+    /// The bulb was seen while it still refused the connection. The scan already reported it, so it would not be
+    /// seen again, and the light would stay unreachable while it advertised.
+    @Test func aBulbSeenBeforeItsLightGaveUpIsLookedForAgain() async {
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { light.connection == .connecting }
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { light.connection == .unreachable }
+        let starts = link.scanStarts
+
+        await eventually { sleeper.isWaiting(for: .seconds(20)) }
+        sleeper.fire(.seconds(20))
+        await eventually { link.scanStarts > starts }
+        #expect(link.scanning)
+    }
+
+    @Test func aRestartedScanWaitsTwentySecondsBeforeTheNext() async {
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { light.connection == .connecting }
+        let starts = link.scanStarts
+        link.send(.disconnected(bulb, .unreachable))
+        await eventually { light.connection == .unreachable }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.scanStarts == starts, "a bulb that keeps refusing restarted the scan at every failure")
+    }
+
+    @Test func noScanIsRestartedWithNothingOnScreen() async {
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        let starts = link.scanStarts
+        sleeper.fire(.seconds(20))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.scanStarts == starts)
     }
 
     @Test func aNeedsPairingLightIsNotReconnectedOnSight() async {
