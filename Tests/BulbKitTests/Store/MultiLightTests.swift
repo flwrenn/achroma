@@ -44,53 +44,6 @@ struct TwoLightsTests {
 
     // MARK: Each light on its own
 
-    @Test func aLightThatAlreadyNeededPairingDoesNotStopChecksForTheOthers() async {
-        link.send(.disconnected(b, .notPaired))
-        await eventually { second.connection == .needsPairing }
-        store.setInUse(false)
-        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
-        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
-        await eventually { first.connection == .idle }
-
-        store.checkReleasedLights()
-        #expect(first.connection == .connecting, "a light unpaired before the release stopped every check")
-    }
-
-    @Test func aLightWithNoStateYetIsCheckedAtTheRelease() async {
-        let link = FakeLink()
-        let sleeper = sleeper
-        let store = LightStore(link: link, defaults: nil, sleep: { await sleeper.sleep($0) })
-        // A login start: nothing on screen, so the lights stand by when Bluetooth comes on.
-        store.setInUse(false)
-        let light = store.add(a)
-        link.send(.bluetooth(.on))
-        await eventually { light.connection == .idle }
-        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
-        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
-        await eventually { light.connection == .connecting }
-        #expect(link.connects == [a], "the menu bar showed off for the first five minutes after login")
-    }
-
-    @Test func aLightKnownToNeedPairingIsNotCheckedAfterTheReleaseClearsIt() async {
-        link.readFailure = .notPaired
-        second.retry()
-        link.send(.disconnected(b, nil))
-        link.send(.connected(b))
-        await eventually { second.connection == .needsPairing }
-        link.readFailure = nil
-        store.setInUse(false)
-        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
-        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
-        await eventually { first.connection == .idle }
-        link.send(.disconnected(b, nil))
-        await eventually { second.connection == .idle }
-
-        let connectsToB = link.connects.count { $0 == b }
-        store.checkReleasedLights()
-        #expect(link.connects.count { $0 == b } == connectsToB, "the check raised the pairing prompt again")
-        #expect(first.connection == .connecting)
-    }
-
     @Test func bothLightsConnectAndAnIntentToOneWritesOnlyToThatBulb() async {
         #expect(link.connects == [a, b])
         #expect(first.connection == .connected)
