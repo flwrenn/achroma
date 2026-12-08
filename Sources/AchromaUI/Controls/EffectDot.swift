@@ -81,12 +81,17 @@ final class DotView: NSView {
         }
         guard let (_, preview, colors) = loop else { return }
         let rate = EffectClock.rate(speed: speed)
+        // Core Animation would start the loop when the transaction commits, which can come well after this reads the
+        // clock: a commit 250 ms late left a Prism dot 37/255 behind the orb. Both are pinned to one moment instead.
+        let now = (date: Date.now, media: dot.convertTime(CACurrentMediaTime(), from: nil))
+        let start = preview.offset(at: EffectClock.time(now.date, speed: speed)) / rate
         for keyPath in ["backgroundColor", "shadowColor"] {
             let animation = CAKeyframeAnimation(keyPath: keyPath)
             animation.values = colors
             animation.calculationMode = .linear
             animation.duration = preview.duration(speed: speed)
-            animation.timeOffset = preview.offset(at: EffectClock.time(.now, speed: speed)) / rate
+            animation.beginTime = now.media
+            animation.timeOffset = start
             animation.repeatCount = .infinity
             // Otherwise leaving the layer tree, as a dot scrolled out of the sidebar's lazy grid does, ends the loop
             // for good: the dot comes back on its still frame.
