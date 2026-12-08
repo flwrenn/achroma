@@ -588,6 +588,30 @@ struct LightStoreTests {
         #expect(link.writes.last == hex("020114"), "the intent waited for a drop that had already come")
     }
 
+    /// A reconnect can come up just as the idle release fires, with its ready event still on the way. That event is
+    /// for a connection the release closed, so the intent queued for it waits for the app instead of going out on it.
+    @Test func aConnectionReadyAfterTheReleaseKeepsItsQueueForTheApp() async {
+        light.setBrightness(Brightness(raw: 10)!)
+        await eventually { link.writesWaiting == 1 }
+        light.setBrightness(Brightness(raw: 20)!)
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        link.drop(bulb, .unreachable)
+        await eventually { link.connects.count == 2 }
+        sleeper.fire(.seconds(30))
+        await eventually { light.connection == .idle }
+        link.send(.connected(bulb))
+        for _ in 0..<50 { await Task.yield() }
+        #expect(light.connection == .idle)
+        #expect(link.writes == [hex("02010a")], "the intent went out on a connection the release closed")
+
+        store.setInUse(true)
+        await eventually { link.connects.count == 3 }
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("020114"), "the intent was lost before the app opened")
+    }
+
     /// Releases the bulb as the idle timer does and lets the drop arrive.
     func release() async {
         store.setInUse(false)
