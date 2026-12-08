@@ -365,6 +365,9 @@ public final class Light: Identifiable {
             // the old link has closed, so stay connecting.
             if connection != .connecting { connection = .idle }
         case .notPaired: connection = .needsPairing
+        // A refused link the bulb drops later still needs pairing: reading it as unreachable would hide the steps,
+        // and a reconnect on sight would raise the pairing prompt unasked.
+        case .unreachable where connection == .needsPairing, .other where connection == .needsPairing: break
         // A failed check stays quiet: idle keeps the last state seen marked unconfirmed, and reopening reconnects.
         case .unreachable, .other: connection = checking ? .idle : .unreachable
         }
