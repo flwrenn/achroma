@@ -1,3 +1,4 @@
+import SwiftUI
 import Testing
 
 @testable import AchromaUI
@@ -16,5 +17,32 @@ struct TickingTests {
     @Test func aClockStopsWhenNotRunningOrWithReduceMotion() {
         #expect(!Ticking.moves(running: false, onScreen: true, reduceMotion: false))
         #expect(!Ticking.moves(running: true, onScreen: true, reduceMotion: true))
+    }
+}
+
+@MainActor
+struct LightTimelineTests {
+    private struct Probe: NSViewRepresentable {
+        let observe: (Transaction) -> Void
+
+        func makeNSView(context: Context) -> NSView { NSView() }
+        func updateNSView(_ view: NSView, context: Context) { observe(context.transaction) }
+    }
+
+    @Test(arguments: [false, true])
+    func onlyOnScreenContentAnimates(onScreen: Bool) throws {
+        var received: Transaction?
+        let timeline = LightTimeline(target: nil) { _ in
+            Probe { received = $0 }
+        }
+        .environment(\.isOnScreen, onScreen)
+        .transaction {
+            $0.animation = .linear
+            $0.disablesAnimations = false
+        }
+        _ = NSHostingView(rootView: timeline).fittingSize
+        let transaction = try #require(received)
+        #expect(transaction.disablesAnimations == !onScreen)
+        #expect(transaction.animation == (onScreen ? .linear : nil))
     }
 }
