@@ -640,6 +640,52 @@ struct LightStoreTests {
         #expect(light.connection == .connected, "the new connection came up and the light did not take it")
     }
 
+    @Test func aQuickReopenReadsOnceAndTogglesOnlyOnTheNewReport() async {
+        await release()
+        store.setInUse(true)
+        store.setInUse(false)
+        link.holdsReads = true
+
+        // Run the idle release and reopen in the same actor turn. Both ready events are in the stream
+        // by the time the store handles the first one, and the link is already up again.
+        link.send(.connected(bulb))
+        notify(brightness: 48)
+        light.release()
+        link.send(.disconnected(bulb, nil))
+        store.setInUse(true)
+        light.togglePower()
+        link.send(.connected(bulb))
+        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { light.name == "Desk lamp" && link.readsWaiting > 0 }
+
+        #expect(link.readsWaiting == 1)
+        #expect(light.reported?.brightness.raw == 125)
+        #expect(light.isUnconfirmed)
+        #expect(link.writes.isEmpty)
+        while link.readsWaiting > 0 { link.answerRead(hex("01010002017d03022001")) }
+        await eventually { light.reported?.isOn == false && !link.writes.isEmpty }
+        #expect(link.writes == [hex("010101")])
+        link.completeWrite()
+    }
+
+    @Test func aQuickReopenKeepsAToggleAcrossTheOldConnectionsDrop() async {
+        store.setInUse(false)
+        link.drop(bulb, .unreachable)
+        light.release()
+        store.setInUse(true)
+        light.togglePower()
+        link.holdsReads = true
+        link.send(.connected(bulb))
+        link.send(.state(bulb, hex("01010002017d03022001")))
+        await eventually { light.reported?.isOn == false && link.readsWaiting == 1 }
+        #expect(light.connection == .connected)
+        #expect(!light.isUnconfirmed)
+        await eventually { light.isSettled || !link.writes.isEmpty }
+        #expect(link.writes == [hex("010101")])
+        link.answerRead(hex("01010002017d03022001"))
+        if link.writesWaiting > 0 { link.completeWrite() }
+    }
+
     /// Releases the bulb as the idle timer does and lets the drop arrive.
     func release() async {
         store.setInUse(false)
