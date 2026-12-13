@@ -25,7 +25,7 @@ public final class SimulatedLink: BulbLink {
     private let continuation: AsyncStream<LinkEvent>.Continuation
     private let connectDelay: Duration
     private let sleep: @Sendable (Duration) async throws -> Void
-    private var connected: Set<BulbID> = []
+    private var connected: [BulbID: Int] = [:]
     /// The connect in progress per bulb. A disconnect or a newer connect replaces the token, voiding the old one.
     private var connecting: [BulbID: Int] = [:]
     private var nextToken = 0
@@ -55,33 +55,34 @@ public final class SimulatedLink: BulbLink {
         advertise()
     }
 
-    public func connect(_ bulb: BulbID) {
-        guard started, bulbs.contains(where: { $0.id == bulb }) else {
-            continuation.yield(.disconnected(bulb, .unreachable))
-            return
-        }
-        guard !connected.contains(bulb) else { return }
+    public func connect(_ bulb: BulbID) -> Int {
+        if let token = connected[bulb] { return token }
         nextToken += 1
         let token = nextToken
+        guard started, bulbs.contains(where: { $0.id == bulb }) else {
+            continuation.yield(.session(bulb, token: token, .disconnected(.unreachable)))
+            return token
+        }
         connecting[bulb] = token
         Task { [sleep, connectDelay] in
             try? await sleep(connectDelay)
             guard connecting[bulb] == token else { return }
             connecting[bulb] = nil
-            connected.insert(bulb)
-            continuation.yield(.connected(bulb))
+            connected[bulb] = token
+            continuation.yield(.session(bulb, token: token, .connected))
         }
+        return token
     }
 
     public func disconnect(_ bulb: BulbID) {
-        guard connecting.removeValue(forKey: bulb) != nil || connected.remove(bulb) != nil else { return }
-        continuation.yield(.disconnected(bulb, nil))
+        guard let token = connecting.removeValue(forKey: bulb) ?? connected.removeValue(forKey: bulb) else { return }
+        continuation.yield(.session(bulb, token: token, .disconnected(nil)))
     }
 
-    public func isReady(_ bulb: BulbID) -> Bool { connected.contains(bulb) }
+    public func isReady(_ bulb: BulbID) -> Bool { connected[bulb] != nil }
 
     public func write(_ data: Data, to bulb: BulbID) async throws {
-        guard connected.contains(bulb), let index = bulbs.firstIndex(where: { $0.id == bulb }) else {
+        guard let token = connected[bulb], let index = bulbs.firstIndex(where: { $0.id == bulb }) else {
             throw LinkError.unreachable
         }
         let patch = try HueCodec.decodePatch(data)
@@ -89,11 +90,11 @@ public final class SimulatedLink: BulbLink {
         // A color write ends a running effect by itself, as on the real bulb.
         if patch.color != nil, patch.effect == nil { state.effect = nil }
         bulbs[index].state = state
-        continuation.yield(.state(bulb, HueCodec.encode(state)))
+        continuation.yield(.session(bulb, token: token, .state(HueCodec.encode(state))))
     }
 
     public func readState(of bulb: BulbID) async throws -> Data {
-        guard connected.contains(bulb), let simulated = bulbs.first(where: { $0.id == bulb }) else {
+        guard isReady(bulb), let simulated = bulbs.first(where: { $0.id == bulb }) else {
             throw LinkError.unreachable
         }
         return HueCodec.encode(simulated.state)

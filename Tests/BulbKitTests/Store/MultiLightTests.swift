@@ -405,7 +405,10 @@ struct TwoLightsTests {
         let all = try #require(store.target(for: .all))
         #expect(all.displayed == nil)
 
-        link.send(.state(b, Data([1, 1, 1, 2, 1, 80, 3, 2, 0x20, 0x01])))
+        link.stateToRead = Data([1, 1, 1, 2, 1, 80, 3, 2, 0x20, 0x01])
+        link.send(.bluetooth(.on))
+        await eventually { link.connects == [a, b] }
+        link.send(.connected(b))
         await eventually { all.displayed != nil }
         #expect(all.displayed?.brightness.raw == 80)
     }

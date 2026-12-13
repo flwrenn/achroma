@@ -23,12 +23,16 @@ public enum LinkError: Error, Sendable, Equatable {
 public enum LinkEvent: Sendable, Equatable {
     case bluetooth(BluetoothAvailability)
     case discovered(BulbID, name: String, rssi: Int)
+    case session(BulbID, token: Int, SessionEvent)
+}
+
+public enum SessionEvent: Sendable, Equatable {
     /// Emitted once the 0007 characteristic is found and notifying, so reads and writes can start.
-    case connected(BulbID)
+    case connected
     /// A 0007 notification from that bulb.
-    case state(BulbID, Data)
+    case state(Data)
     /// `nil` error means the disconnect was requested.
-    case disconnected(BulbID, LinkError?)
+    case disconnected(LinkError?)
 }
 
 /// Carries one session per bulb, so several bulbs can be connected at once.
@@ -39,7 +43,8 @@ public protocol BulbLink: AnyObject {
     func start()
     /// Connects to a discovered bulb, or to a remembered one retrieved by identifier.
     /// Only valid once `.bluetooth(.on)` arrived; earlier it reports the bulb unreachable.
-    func connect(_ bulb: BulbID)
+    /// Returns the session's token. Each new attempt gets a unique token, even if refused immediately.
+    func connect(_ bulb: BulbID) -> Int
     func disconnect(_ bulb: BulbID)
     /// Whether the bulb's session is up now. A `.connected` event can be read after the session it announced ended,
     /// or before a newer one is up, so the event alone does not say a link is there.

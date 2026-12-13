@@ -28,6 +28,8 @@ Closing Achroma's last window removes it from the app switcher. The menu bar ite
 
 After reopening, each light's controls stay greyed out until the bulb reports again, usually about a second. If you press a single light's power switch during that time, Achroma waits for the bulb's current state before switching it. If the bulb connects but sends no usable state within five seconds, Achroma cancels the press and shows **No response**. Choose **Try again** to reconnect.
 
+If you press a light's power button as Achroma reconnects, a delayed update from the previous connection cannot change or cancel that press.
+
 To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,). Started that way, Achroma sits in the menu bar without opening its window. It does not connect to any bulb until you open the panel or the window. Opening Achroma again from Finder or a launcher brings the window up.
 
 `achroma-cli` drives the bulb from a terminal without the UI. See [docs/architecture.md](docs/architecture.md).

@@ -97,8 +97,8 @@ public final class Light: Identifiable {
     }
     /// A power toggle made while `reported` is not current, waiting for the bulb's report to decide it.
     private var heldPowerToggle = false
-    /// Counts connects, so a first read decides, and a failed write waits for a drop, only for its own connection.
-    private var connectToken = 0
+    /// Identifies the connection whose events, first read and write failures still apply.
+    private(set) var connectToken = 0
 
     init(
         id: BulbID,
@@ -273,9 +273,8 @@ public final class Light: Identifiable {
     /// The store calls this only while Bluetooth is on. Before that, the link has nothing to connect with.
     func connect() {
         guard let link else { return }
-        connectToken += 1
         connection = .connecting
-        link.connect(id)
+        connectToken = link.connect(id)
     }
 
     func reconnectIfDropped() {

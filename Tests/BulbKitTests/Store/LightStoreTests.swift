@@ -16,19 +16,24 @@ final class FakeLink: BulbLink {
     private(set) var scanStarts = 0
     private var writeWaiters: [(bulb: BulbID, continuation: CheckedContinuation<Void, any Error>)] = []
     private var ready: Set<BulbID> = []
+    private var tokens: [BulbID: Int] = [:]
+    private var closed: [BulbID: Int] = [:]
     private var powered = false
 
     init() { (events, continuation) = AsyncStream.makeStream() }
 
     func start() {}
-    func connect(_ bulb: BulbID) {
+    func connect(_ bulb: BulbID) -> Int {
         connects.append(bulb)
+        tokens[bulb] = connects.count
         if !powered { send(.disconnected(bulb, .unreachable)) }
+        return connects.count
     }
     /// As `CoreBluetoothLink.end` does, a requested disconnect ends the session at once.
     func disconnect(_ bulb: BulbID) {
         disconnects.append(bulb)
         ready.remove(bulb)
+        closed[bulb] = tokens[bulb]
     }
     func isReady(_ bulb: BulbID) -> Bool { ready.contains(bulb) }
     func setScanning(_ wanted: Bool) {
@@ -74,18 +79,44 @@ final class FakeLink: BulbLink {
         if let error { waiter.resume(throwing: error) } else { waiter.resume() }
     }
 
-    func send(_ event: LinkEvent) {
+    enum Event {
+        case bluetooth(BluetoothAvailability)
+        case discovered(BulbID, name: String, rssi: Int)
+        case session(BulbID, SessionEvent)
+
+        static func connected(_ id: BulbID) -> Self { .session(id, .connected) }
+        static func state(_ id: BulbID, _ data: Data) -> Self { .session(id, .state(data)) }
+        static func disconnected(_ id: BulbID, _ error: LinkError?) -> Self { .session(id, .disconnected(error)) }
+    }
+
+    func send(_ event: Event) {
         switch event {
         case let .bluetooth(availability): powered = availability == .on
-        case let .connected(bulb): ready.insert(bulb)
-        case let .disconnected(bulb, _): ready.remove(bulb)
+        case let .session(id, .connected): ready.insert(id)
+        case .session(_, .disconnected(nil)): return deliverLate(event)
+        case let .session(id, .disconnected):
+            ready.remove(id)
+            closed[id] = tokens[id]
         default: break
         }
-        continuation.yield(event)
+        emit(event, tokens: tokens)
     }
 
     /// An event the link sent before what the test did since, still on its way: it changes nothing in the link.
-    func deliverLate(_ event: LinkEvent) { continuation.yield(event) }
+    func deliverLate(_ event: Event) { emit(event, tokens: closed) }
+
+    private func emit(_ event: Event, tokens: [BulbID: Int]) {
+        switch event {
+        case let .bluetooth(value): continuation.yield(.bluetooth(value))
+        case let .discovered(id, name, rssi): continuation.yield(.discovered(id, name: name, rssi: rssi))
+        case let .session(id, value):
+            guard let token = tokens[id] else {
+                Issue.record("no session for \(event)")
+                return
+            }
+            continuation.yield(.session(id, token: token, value))
+        }
+    }
 
     /// What `CoreBluetoothLink.end` does when a bulb's link dies: fails its write in flight as unreachable, then
     /// reports the drop with its reason.
@@ -676,8 +707,9 @@ struct LightStoreTests {
         light.togglePower()
         link.holdsReads = true
         link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 }
         link.send(.state(bulb, hex("01010002017d03022001")))
-        await eventually { light.reported?.isOn == false && link.readsWaiting == 1 }
+        await eventually { light.reported?.isOn == false }
         #expect(light.connection == .connected)
         #expect(!light.isUnconfirmed)
         await eventually { light.isSettled || !link.writes.isEmpty }

@@ -54,26 +54,26 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
         .pending(awaitingPermission: CBManager.authorization == .notDetermined)
     }
 
-    public func connect(_ bulb: BulbID) {
-        guard let central, central.state == .poweredOn else {
-            linkLog.notice("connect refused: Bluetooth not powered on")
-            continuation.yield(.disconnected(bulb, .unreachable))
-            return
-        }
+    public func connect(_ bulb: BulbID) -> Int {
         if let session = sessions[bulb.uuid] {
             let stage = if case .ready = session.stage { "ready" } else { "connecting" }
             linkLog.notice("connect ignored: session with \(bulb, privacy: .public) already \(stage, privacy: .public)")
-            return
+            return session.token
+        }
+        nextToken += 1
+        let token = nextToken
+        guard let central, central.state == .poweredOn else {
+            linkLog.notice("connect refused: Bluetooth not powered on")
+            continuation.yield(.session(bulb, token: token, .disconnected(.unreachable)))
+            return token
         }
         guard let peripheral = known[bulb.uuid] ?? central.retrievePeripherals(withIdentifiers: [bulb.uuid]).first
         else {
-            continuation.yield(.disconnected(bulb, .unreachable))
-            return
+            continuation.yield(.session(bulb, token: token, .disconnected(.unreachable)))
+            return token
         }
         known[bulb.uuid] = peripheral
         linkLog.notice("connecting \(bulb, privacy: .public); peripheral state \(peripheral.state.rawValue)")
-        nextToken += 1
-        let token = nextToken
         sessions[bulb.uuid] = Session(peripheral: peripheral, token: token)
         if cancelling.contains(bulb.uuid) {
             linkLog.notice("connect to \(bulb, privacy: .public) waits for the previous link to close")
@@ -89,6 +89,7 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
             self.cancelling.remove(bulb.uuid)
             self.end(bulb.uuid, error: .unreachable)
         }
+        return token
     }
 
     public func disconnect(_ bulb: BulbID) {
@@ -142,7 +143,7 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
         // `.disconnected`.
         session.pendingWrite?.resume(throwing: LinkError.unreachable)
         session.pendingRead?.resume(throwing: LinkError.unreachable)
-        continuation.yield(.disconnected(BulbID(id), error))
+        continuation.yield(.session(BulbID(id), token: session.token, .disconnected(error)))
     }
 
     /// Losing Bluetooth power takes every link with it.
@@ -290,10 +291,10 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
         linkLog.notice(
             "didUpdateNotificationState \(peripheral.identifier, privacy: .public) error=\(String(describing: error), privacy: .public)"
         )
-        guard case .connecting? = session(of: peripheral)?.stage else { return }
+        guard let session = session(of: peripheral), case .connecting = session.stage else { return }
         if let error { return fail(peripheral, error, fallback: .unreachable) }
         sessions[peripheral.identifier]?.stage = .ready(characteristic)
-        continuation.yield(.connected(BulbID(peripheral.identifier)))
+        continuation.yield(.session(BulbID(peripheral.identifier), token: session.token, .connected))
     }
 
     public func peripheral(
@@ -310,7 +311,7 @@ extension CoreBluetoothLink: @preconcurrency CBPeripheralDelegate {
             return
         }
         if error == nil, let value = characteristic.value {
-            continuation.yield(.state(BulbID(peripheral.identifier), value))
+            continuation.yield(.session(BulbID(peripheral.identifier), token: session.token, .state(value)))
         }
     }
 

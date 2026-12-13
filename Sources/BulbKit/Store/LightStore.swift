@@ -220,17 +220,21 @@ public final class LightStore {
             // when it comes back. Only an unreachable light reconnects: one that needs pairing waits for the user,
             // and an idle one for the app to open. Nothing on screen, nothing reconnects.
             if inUse, light.connection == .unreachable { retryOnSight(light) }
-        case let .connected(id):
-            // The event may come from a session that has since ended, after an idle release or a quick reopen. Only a
-            // session that is up now carries writes, and the next one sends its own event.
-            guard link.isReady(id) else { return }
-            light(id)?.linkConnected()
-        case let .state(id, data):
-            light(id)?.linkNotified(data)
-        case let .disconnected(id, error):
-            // The link refuses a connect that raced the power-off by reporting the bulb unreachable.
-            guard bluetooth == .on else { return }
-            light(id)?.linkDisconnected(error)
+        case let .session(id, token, event):
+            // After a quick reopen the new session can already be ready while the old events are still buffered.
+            guard let light = light(id), light.connectToken == token else { return }
+            switch event {
+            case .connected:
+                guard link.isReady(id) else { return }
+                light.linkConnected()
+            case let .state(data):
+                guard link.isReady(id) else { return }
+                light.linkNotified(data)
+            case let .disconnected(error):
+                // The link refuses a connect that raced the power-off by reporting the bulb unreachable.
+                guard bluetooth == .on else { return }
+                light.linkDisconnected(error)
+            }
         }
     }
 

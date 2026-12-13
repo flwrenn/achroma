@@ -145,7 +145,7 @@ struct BulbID: Hashable, Codable { let uuid: UUID }  // CoreBluetooth peripheral
 @MainActor protocol BulbLink: AnyObject {         // main actor: the store calls it, CoreBluetooth delivers on the main queue
     var events: AsyncStream<LinkEvent> { get }
     func start()                                  // power-on
-    func connect(_ bulb: BulbID)                  // discovered or retrieved by identifier; one session per bulb
+    func connect(_ bulb: BulbID) -> Int           // the token for this bulb's session
     func disconnect(_ bulb: BulbID)
     func isReady(_ bulb: BulbID) -> Bool          // a session is up now; a .connected event alone may be stale
     func setScanning(_ wanted: Bool)              // scans for FE0F exactly while wanted and Bluetooth is on
@@ -156,9 +156,13 @@ struct BulbID: Hashable, Codable { let uuid: UUID }  // CoreBluetooth peripheral
 enum LinkEvent {
     case bluetooth(BluetoothAvailability)         // .on, .off, .unauthorized, .pending(awaitingPermission:)
     case discovered(BulbID, name: String, rssi: Int)
-    case connected(BulbID)                        // after 0007 is found and notifying
-    case state(BulbID, Data)                      // 0007 notification, a full snapshot
-    case disconnected(BulbID, LinkError?)         // nil when the disconnect was requested
+    case session(BulbID, token: Int, SessionEvent)
+}
+
+enum SessionEvent {
+    case connected                                // after 0007 is found and notifying
+    case state(Data)                              // 0007 notification, a full snapshot
+    case disconnected(LinkError?)                 // nil when the disconnect was requested
 }
 
 enum LinkError: Error { case notPaired, unreachable, other(String) }
@@ -210,7 +214,7 @@ enum Connection: Equatable {
 
 A `Light` is the only owner of its bulb's state and its write queue. The store creates lights and routes each link event to the light it names. Nothing else constructs one.
 
-`retry` after `needsPairing` disconnects first, because a link the bulb refused can stay up and `connect` ignores a bulb it already holds. CoreBluetooth answers that cancel later with `didDisconnectPeripheral`, which would end the new session on the same peripheral, so the link records the cancel and holds the new connect until the answer arrives (measured on the bulb: without this, the immediate reconnect failed 3 of 3 times). The requested drop reaches the light while it is `.connecting`, and the light stays connecting. A refused link that the bulb drops by itself leaves the light `.needsPairing`, not `.unreachable`, so the pairing steps stay on screen and no reconnect on sight raises the prompt.
+`retry` after `needsPairing` disconnects first, because a link the bulb refused can stay up and `connect` ignores a bulb it already holds. CoreBluetooth answers that cancel later with `didDisconnectPeripheral`, which would end the new session on the same peripheral, so the link records the cancel and holds the new connect until the answer arrives (measured on the bulb: without this, the immediate reconnect failed 3 of 3 times). The store ignores the requested drop once the retry has a new session token. A refused link that the bulb drops by itself leaves the light `.needsPairing`, not `.unreachable`, so the pairing steps stay on screen and no reconnect on sight raises the prompt.
 
 The link records a cancel only when the peripheral is not already `.disconnected`, because a link the bulb dropped gets no answer. That check cannot see a drop whose callback is still on its way. Traced on macOS 27: `-[CBCentralManager handlePeripheralDisconnectionCompleted:]` sets `peripheral.state` and calls `didDisconnectPeripheral` in the same main-queue block, and it is the only disconnect handler the class has. No main-actor code runs between the two.
 
@@ -269,7 +273,11 @@ Memory: `UserDefaults` key `lights` holds the remembered bulbs and their names a
 
 Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it. Nothing checks on a released light in the background, so the phone's Hue app can reach the bulbs until Achroma opens again. For that reason the menu bar icon does not show whether a light is on (see App below).
 
-Stale link events around the release: a write the release cuts off leaves whatever was queued behind it for the app to send when it opens, instead of reconnecting for it. An intent that arrives while that write is still finishing reconnects at once, as any intent does. Each write carries the `connectToken` it went out under, so if the old write's failure comes after the new connection is up, it does not hold back the queue. On CoreBluetooth the failure should always come first, because `end()` fails the write during the release, but the fake link can deliver it later. Link events are not tagged with the session that sent them, so a ready event can be read after its session ended, or after a quick reopen started a newer one. The store acts on a ready event only when `BulbLink.isReady` says a session is up now. A stale one read while no session is up changes nothing, the queue stays for the app, and the new session's own event connects the light. One read after a newer session is already up gets through, as on main, and the old session's drop that follows can still end a held power toggle early. One older exception remains: if the link drops with an error just as the release fires and an intent is queued behind the cut-off write, the light reconnects to send it. This happens on the fake link and has not been seen on a bulb.
+Stale link events around the release: a write the release cuts off leaves whatever was queued behind it for the app to send when it opens, instead of reconnecting for it. An intent that arrives while that write is still finishing reconnects at once, as any intent does. Each write carries the `connectToken` it went out under, so if the old write's failure comes after the new connection is up, it does not hold back the queue. On CoreBluetooth the failure should always come first, because `end()` fails the write during the release, but the fake link can deliver it later.
+
+The link gives each new connection attempt a token, including an attempt it refuses immediately. It returns that token to the light and includes it with every ready event, notification and drop. After a quick reopen the new connection can already be up while the old events wait in the stream. `LightStore` ignores events whose token differs from the light's `connectToken`. Only the new connection can start a read, decide a held toggle or cancel it. The store also checks `isReady` before accepting a ready event or notification, since the latest session can end before the store reads either one.
+
+One older exception remains: if the link drops with an error just as the release fires and an intent is queued behind the cut-off write, the light reconnects to send it. This happens on the fake link and has not been seen on a bulb.
 
 ## LightTarget (what the controls act on)
 
@@ -313,7 +321,7 @@ One bulb would be enough for these, but they are also proven only on the fake li
 
 - a write the idle release cuts off, which leaves its queue for the app
 - an intent sent while that write finishes, which reconnects, even when the new connection is up before the old write fails
-- ready events from a closed session read after the release or after a quick reopen
+- ready events, notifications and drops buffered across an idle release and a quick reopen
 - a first read from an earlier connection arriving after a release and a reopen
 - a failed, malformed, or missing first report, including retry with a read still outstanding
 
