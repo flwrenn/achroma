@@ -36,11 +36,13 @@ final class FakeLink: BulbLink {
         scanning = wanted
     }
     var readFailure: LinkError?
+    private(set) var reads = 0
     /// Keeps reads waiting for `answerRead`, across a disconnect, as a reply that arrives late would.
     var holdsReads = false
     private var heldReads: [CheckedContinuation<Data, any Error>] = []
     var readsWaiting: Int { heldReads.count }
     func readState(of bulb: BulbID) async throws -> Data {
+        reads += 1
         if let readFailure { throw readFailure }
         if holdsReads { return try await withCheckedThrowingContinuation { heldReads.append($0) } }
         return stateToRead
@@ -747,13 +749,22 @@ struct LightStoreTests {
         #expect(link.writes.isEmpty, "a press from before the failed connect fired later")
     }
 
-    @Test func aToggleIsDecidedOnTheLastStateSeenWhenTheFirstReadFails() async {
+    @Test func aFailedFirstReadLeavesTheToggleForAFreshReport() async {
         await releaseAndSwitchOffElsewhere()
         link.readFailure = .other("read failed")
+        store.setInUse(true)
         light.togglePower()
         link.send(.connected(bulb))
+        await eventually { link.reads == 2 }
+        #expect(light.isUnconfirmed)
+        #expect(link.writes.isEmpty)
+
+        link.send(.state(bulb, link.stateToRead))
+        await eventually { light.reported?.isOn == false }
+        #expect(!light.isUnconfirmed)
         await eventually { !link.writes.isEmpty }
-        #expect(link.writes == [hex("010100")])
+        #expect(link.writes == [hex("010101")])
+        link.completeWrite()
     }
 
     @Test func aPowerToggleWhileConnectedIsSentAtOnce() async {
