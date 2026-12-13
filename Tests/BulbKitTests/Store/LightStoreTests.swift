@@ -388,19 +388,32 @@ struct LightStoreTests {
 
     /// The bulb was seen while it still refused the connection. A link that reports each bulb once per scan would not
     /// report it again, and the light would stay unreachable while it advertised.
-    @Test func aBulbSeenBeforeItsLightGaveUpIsLookedForAgain() async {
-        link.drop(bulb, .unreachable)
-        await eventually { light.connection == .unreachable }
-        link.send(.discovered(bulb, name: "Desk lamp", rssi: -60))
-        await eventually { light.connection == .connecting }
-        link.send(.disconnected(bulb, .unreachable))
-        await eventually { light.connection == .unreachable }
-        let starts = link.scanStarts
+    @Test(arguments: [1, 3])
+    func failedRetriesShareOneFreshScan(bulbCount: Int) async {
+        for _ in 1..<bulbCount {
+            let added = store.add(BulbID(UUID()))
+            link.send(.connected(added.id))
+            await eventually { added.reported != nil }
+        }
+        for light in store.lights {
+            link.drop(light.id, .unreachable)
+            await eventually { light.connection == .unreachable }
+            link.send(.discovered(light.id, name: "Desk lamp", rssi: -60))
+            await eventually { light.connection == .connecting }
+            link.drop(light.id, .unreachable)
+            await eventually { light.connection == .unreachable }
+        }
 
         await eventually { sleeper.isWaiting(for: LightStore.rescanDelay) }
+        let starts = link.scanStarts
         sleeper.fire(LightStore.rescanDelay)
         await eventually { link.scanStarts > starts }
         #expect(link.scanning)
+        for light in store.lights {
+            link.send(.discovered(light.id, name: "Desk lamp", rssi: -60))
+            await eventually { light.connection == .connecting }
+        }
+        #expect(link.scanStarts - starts == 1)
     }
 
     @Test func aRestartedScanWaitsTwentySecondsBeforeTheNext() async {
