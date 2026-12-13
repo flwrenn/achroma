@@ -600,7 +600,14 @@ struct LightStoreTests {
         await eventually { light.lastWriteError == nil }
     }
 
-    @Test func notPairedDisconnectAsksForPairing() async {
+    @Test(arguments: [true, false])
+    func notPairedDisconnectAsksForPairing(afterRelease: Bool) async {
+        if afterRelease {
+            store.setInUse(false)
+            await eventually { sleeper.isWaiting(for: .seconds(30)) }
+            sleeper.fire(.seconds(30))
+            await eventually { light.connection == .idle }
+        }
         link.send(.disconnected(bulb, .notPaired))
         await eventually { light.connection == .needsPairing }
     }
@@ -623,7 +630,8 @@ struct LightStoreTests {
 
     /// The idle release fails a write still in flight. What is queued behind it waits for the app to open: a
     /// reconnect for it would take the bulb back from the phone with no window open.
-    @Test func aWriteTheIdleReleaseFailsLeavesItsQueueForTheApp() async {
+    @Test(arguments: [nil, LinkError.unreachable, .other("CBErrorDomain 0")], [true, false])
+    func aWriteTheIdleReleaseFailsLeavesItsQueueForTheApp(drop: LinkError?, writeFailsFirst: Bool) async {
         light.setBrightness(Brightness(raw: 10)!)
         await eventually { link.writesWaiting == 1 }
         light.setBrightness(Brightness(raw: 20)!)
@@ -631,17 +639,27 @@ struct LightStoreTests {
         await eventually { sleeper.isWaiting(for: .seconds(30)) }
         sleeper.fire(.seconds(30))
         await eventually { link.disconnects == [bulb] }
-        // As `CoreBluetoothLink.end` does for a requested disconnect.
-        link.completeWrite(throwing: .unreachable)
-        link.send(.disconnected(bulb, nil))
-        for _ in 0..<50 { await Task.yield() }
+
+        func failWrite() async {
+            link.completeWrite(throwing: .unreachable)
+            await eventually { light.lastWriteError == .unreachable }
+        }
+
+        if writeFailsFirst { await failWrite() }
+        link.deliverLate(.disconnected(bulb, drop))
+        // The name change confirms the store handled the preceding drop even when the light stays idle.
+        link.deliverLate(.discovered(bulb, name: "Desk lamp", rssi: -60))
+        await eventually { light.name == "Desk lamp" }
+        if !writeFailsFirst { await failWrite() }
         #expect(link.connects == [bulb], "the queued brightness reconnected a released bulb")
         #expect(light.connection == .idle)
 
         store.setInUse(true)
+        #expect(link.connects == [bulb, bulb])
         link.send(.connected(bulb))
         await eventually { link.writes.count == 2 }
         #expect(link.writes.last == hex("020114"), "the queued brightness was lost instead of waiting for the app")
+        link.completeWrite()
     }
 
     /// An intent sent after the release, while the write it cut off is still finishing, is the user acting, not
