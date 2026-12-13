@@ -333,10 +333,10 @@ public final class Light: Identifiable {
             // the old link has closed, so stay connecting.
             if connection != .connecting { connection = .idle }
         case .notPaired: connection = .needsPairing
-        // A refused link the bulb drops later still needs pairing: reading it as unreachable would hide the steps,
-        // and a reconnect on sight would raise the pairing prompt unasked.
-        case .unreachable where connection == .needsPairing, .other where connection == .needsPairing: break
-        case .unreachable, .other: connection = .unreachable
+        case .unreachable, .other:
+            // Marking a released light unreachable lets a failed write reconnect it for queued intents.
+            // A refused link must keep the pairing steps and wait for the user to retry.
+            if connection != .idle, connection != .needsPairing { connection = .unreachable }
         }
         // Intents queued behind a write that the drop failed reconnect here. A failed connect must not, or it
         // would retry forever.

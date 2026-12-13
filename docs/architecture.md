@@ -283,7 +283,7 @@ Stale link events around the release: a write the release cuts off leaves whatev
 
 The link gives each new connection attempt a token, including an attempt it refuses immediately. It returns that token to the light and includes it with every ready event, notification and drop. After a quick reopen the new connection can already be up while the old events wait in the stream. `LightStore` ignores events whose token differs from the light's `connectToken`. Only the new connection can start a read, decide a held toggle or cancel it. The store also checks `isReady` before accepting a ready event or notification, since the latest session can end before the store reads either one.
 
-One older exception remains: if the link drops with an error just as the release fires and an intent is queued behind the cut-off write, the light reconnects to send it. This happens on the fake link and has not been seen on a bulb.
+A late disconnect with `.unreachable` or `.other` leaves a released light in `.idle`. Marking it unreachable would let the failed write reconnect the bulb to send queued changes. A pairing refusal still puts the light in `.needsPairing`.
 
 ## LightTarget (what the controls act on)
 
@@ -326,7 +326,7 @@ One LCA012 bulb exists. Everything that needs a second bulb is proven only on th
 
 One bulb would be enough for these, but they are also proven only on the fake link, because their timing is hard to arrange by hand:
 
-- a write the idle release cuts off, which leaves its queue for the app
+- a write the idle release cuts off, including a late drop with an error before or after the write fails
 - an intent sent while that write finishes, which reconnects, even when the new connection is up before the old write fails
 - ready events, notifications and drops buffered across an idle release and a quick reopen
 - a first read from an earlier connection arriving after a release and a reopen
