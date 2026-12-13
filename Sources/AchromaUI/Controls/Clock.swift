@@ -32,6 +32,12 @@ struct Clock<Content: View>: View {
         TimelineView(.animation(minimumInterval: interval, paused: !moves)) {
             content($0.date)
         }
+        // Pausing the clock still lets a bulb update start a fade in a hidden window or panel.
+        .transaction { transaction in
+            guard !isOnScreen else { return }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
     }
 }
 
