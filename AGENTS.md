@@ -7,6 +7,7 @@ Achroma is a macOS app that controls Philips Hue bulbs over Bluetooth, with no H
 Run `scripts/setup.sh` once per clone. It turns on the git hooks in `.githooks/` and checks the toolchain.
 
 - Toolchain: the Xcode version in `.xcode-version`. `scripts/check.sh` fails with any other.
+- CI runs on a self-hosted Apple silicon Mac under a dedicated account. Keep the runner's default Xcode in sync with `.xcode-version`. If jobs stay queued, check that the Mac is awake and the runner labeled `achroma` is online.
 - Deployment target: `Package.swift` only. `scripts/bundle.sh` copies it into `Info.plist`.
 
 ## Commands

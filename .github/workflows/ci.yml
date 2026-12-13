@@ -14,40 +14,34 @@ permissions:
 
 jobs:
   lint:
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64, achroma]
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Select Xcode from .xcode-version
-        run: echo "DEVELOPER_DIR=/Applications/Xcode_$(cat .xcode-version).app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Lint
         run: scripts/check.sh lint
         env:
           CHECK_RANGE: ${{ github.event_name == 'pull_request' && format('{0}..{1}', github.event.pull_request.base.sha, github.event.pull_request.head.sha) || format('{0}..{1}', github.event.before, github.event.after) }}
 
   test:
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64, achroma]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Select Xcode from .xcode-version
-        run: echo "DEVELOPER_DIR=/Applications/Xcode_$(cat .xcode-version).app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Build and test
         run: scripts/check.sh test
 
   bundle:
-    runs-on: xcode-27
+    runs-on: [self-hosted, macOS, ARM64, achroma]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Select Xcode from .xcode-version
-        run: echo "DEVELOPER_DIR=/Applications/Xcode_$(cat .xcode-version).app/Contents/Developer" >> "$GITHUB_ENV"
       - name: Bundle
         run: scripts/check.sh bundle
