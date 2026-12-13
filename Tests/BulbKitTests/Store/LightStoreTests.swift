@@ -125,6 +125,15 @@ final class FakeLink: BulbLink {
         while writesWaiting(to: bulb) > 0 { completeWrite(to: bulb, throwing: .unreachable) }
         send(.disconnected(bulb, error))
     }
+
+    func failRetryOnSight(of light: Light) async {
+        drop(light.id, .unreachable)
+        await eventually { light.connection == .unreachable }
+        send(.discovered(light.id, name: "Lamp", rssi: -60))
+        await eventually { light.connection == .connecting }
+        drop(light.id, .unreachable)
+        await eventually { light.connection == .unreachable }
+    }
 }
 
 /// Stands in for `Task.sleep` so tests decide when a timer fires.
@@ -139,11 +148,14 @@ final class ManualSleeper {
 
     func isWaiting(for duration: Duration) -> Bool { waiting.contains { $0.duration == duration } }
 
-    func fire(_ duration: Duration) {
+    /// Capture this group before another timer with the same delay starts later.
+    func takeTimers(for duration: Duration) -> () -> Void {
         let due = waiting.filter { $0.duration == duration }
         waiting.removeAll { $0.duration == duration }
-        for entry in due { entry.continuation.resume() }
+        return { for entry in due { entry.continuation.resume() } }
     }
+
+    func fire(_ duration: Duration) { takeTimers(for: duration)() }
 }
 
 @MainActor
@@ -372,6 +384,11 @@ struct LightStoreTests {
         #expect(link.connects == [bulb, bulb], "the light stayed unreachable until the user pressed Try again")
         link.send(.connected(bulb))
         await eventually { light.connection == .connected }
+        let starts = link.scanStarts
+        sleeper.fire(LightStore.rescanDelay)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.scanStarts == starts)
+        #expect(!link.scanning)
     }
 
     /// Before the idle release the scan still runs, so the bulb can be seen with no window or panel open.
@@ -386,8 +403,22 @@ struct LightStoreTests {
         #expect(link.connects == [bulb], "the bulb was taken from the phone with nothing on screen")
     }
 
-    /// The bulb was seen while it still refused the connection. A link that reports each bulb once per scan would not
-    /// report it again, and the light would stay unreachable while it advertised.
+    @Test func aBulbSeenWhileConnectingIsLookedForAgainAfterFailure() async {
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        light.retry()
+        link.send(.discovered(bulb, name: "Lamp", rssi: -60))
+        await eventually { !store.discovered.isEmpty }
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        let starts = link.scanStarts
+        await eventually { sleeper.isWaiting(for: LightStore.rescanDelay) }
+        sleeper.fire(LightStore.rescanDelay)
+        await eventually { link.scanStarts == starts + 1 }
+        link.send(.discovered(bulb, name: "Lamp", rssi: -60))
+        await eventually { light.connection == .connecting }
+    }
+
     @Test(arguments: [1, 3])
     func failedRetriesShareOneFreshScan(bulbCount: Int) async {
         for _ in 1..<bulbCount {
@@ -395,14 +426,7 @@ struct LightStoreTests {
             link.send(.connected(added.id))
             await eventually { added.reported != nil }
         }
-        for light in store.lights {
-            link.drop(light.id, .unreachable)
-            await eventually { light.connection == .unreachable }
-            link.send(.discovered(light.id, name: "Desk lamp", rssi: -60))
-            await eventually { light.connection == .connecting }
-            link.drop(light.id, .unreachable)
-            await eventually { light.connection == .unreachable }
-        }
+        for light in store.lights { await link.failRetryOnSight(of: light) }
 
         await eventually { sleeper.isWaiting(for: LightStore.rescanDelay) }
         let starts = link.scanStarts
@@ -460,6 +484,20 @@ struct LightStoreTests {
         sleeper.fire(LightStore.rescanDelay)
         for _ in 0..<50 { await Task.yield() }
         #expect(link.scanStarts == starts)
+    }
+
+    @Test func aFailedRetryDoesNotRestartScanningAfterIdleRelease() async {
+        await link.failRetryOnSight(of: light)
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: LightStore.defaultIdleDisconnectDelay) }
+        sleeper.fire(LightStore.defaultIdleDisconnectDelay)
+        await eventually { !link.scanning }
+
+        let starts = link.scanStarts
+        sleeper.fire(LightStore.rescanDelay)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.scanStarts == starts)
+        #expect(!link.scanning)
     }
 
     /// The bulb refuses the read on an unpaired link and keeps the link up, then drops it later.

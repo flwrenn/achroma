@@ -177,7 +177,13 @@ Two facts the adapter owns, both found on the real bulb:
 
 Scanning matches advertisements carrying service `FE0F`. The link scans exactly when told, and the store decides when: until the idle release, while the UI lists bulbs to add, while there are no lights, or while some light is not connected. With one light that is the old rule, scan until it connects. An app that sits in the menu bar does not scan. Measured on the bulb: after an idle release with scanning off, reopening reconnects in about 1 s.
 
-A remembered bulb seen advertising while its light is `.unreachable` reconnects while the window or the panel is on screen. A lamp switched off at the wall used to stay at "Can't reach" after it came back, until the user pressed Try again: the scan that runs while it is gone saw it, and the store only took its name. A light that needs pairing is not reconnected on sight, because macOS would show its pairing prompt with no press from the user, and an idle light waits for the app to open, as after a login start. Each bulb gets one automatic try per 20 s (`LightStore.rescanDelay`). The first sighting reconnects at once, and later sightings wait out the rest of the delay. Measured on macOS 27 with scanning on, the LCA012 was reported 16 to 17 times in 4 s within one scan, and a bulb that connects and drops again is seen at once by the fresh scan the drop starts, so without the wait a bulb that keeps failing would be tried at every report. A bulb that advertises but keeps refusing is therefore tried about every 20 s, each try ending at the link's 15 s connect timeout at the latest. CoreBluetooth's documented default is one report per bulb per scan, so as a fallback the store also starts the scan over 20 s after a light turns unreachable while the app is on screen, and after each held try.
+A remembered bulb seen advertising while its light is `.unreachable` reconnects while the window or the panel is on screen. A lamp switched off at the wall used to stay at "Can't reach" after it came back, until the user pressed Try again: the scan that runs while it is gone saw it, and the store only took its name. A light that needs pairing is not reconnected on sight, because macOS would show its pairing prompt with no press from the user, and an idle light waits for the app to open, as after a login start.
+
+Each bulb gets one automatic try per 20 s (`LightStore.rescanDelay`). The first sighting reconnects at once, and later sightings wait out the rest of the delay. Measured on macOS 27 with scanning on, the LCA012 was reported 16 to 17 times in 4 s within one scan, and a bulb that connects and drops again is seen at once by the fresh scan the drop starts, so without the wait a bulb that keeps failing would be tried at every report. A bulb that advertises but keeps refusing is therefore tried about every 20 s, each try ending at the link's 15 s connect timeout at the latest.
+
+CoreBluetooth's documented default is one report per bulb per scan. A bulb can use that report while it is still connecting. When a light becomes unreachable, the store schedules a shared fallback scan after 20 s. If the bulb already has a retry timer, that timer covers the failure.
+
+While the window or panel is open, the first timer with an eligible bulb restarts the scan for all of them. A bulb still waiting out its delay can use up its only report in that fresh scan. In that case its own timer restarts the scan when the delay ends. A successful connection clears that bulb's request.
 
 The link holds no preferences. The store remembers the lights.
 
@@ -312,6 +318,7 @@ One LCA012 bulb exists. Everything that needs a second bulb is proven only on th
 
 - two sessions open at once in CoreBluetooth, and how many macOS holds reliably
 - scanning while one bulb is connected and another is not
+- sharing one scan after failed retries, including staggered retries with one report per bulb per scan. Only the fake link tests cover the scan counts
 - reconnecting an unreachable light when its bulb is seen again, after a switch at the wall or a walk out of range: whether CoreBluetooth stops reporting a bulb after a failed connect to it within one scan, which the restarted scan covers, and whether an automatic try can raise a pairing prompt after the bond was lost
 - two pairing prompts when two unbonded bulbs connect together
 - the order in which the lights of a group change

@@ -52,6 +52,8 @@ Open the lights sidebar with the button at the left of the title bar and choose 
 
 While the window or the panel is open, Achroma holds every light you added, so the phone's Hue app cannot reach them until Achroma has let go.
 
+While the window or panel is open, Achroma uses one Bluetooth scan to look for all missing bulbs. It tries to reconnect as soon as it sees each bulb again. Automatic retries on sight are at least 20 seconds apart for each bulb.
+
 ## Protocol notes
 
 The bulb exposes its controls under GATT service `932c32bd-0000-47a2-835a-a8d455b859dd`. Characteristic UUIDs follow the pattern `932c32bd-XXXX-47a2-835a-a8d455b859dd`:

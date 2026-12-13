@@ -153,6 +153,31 @@ struct TwoLightsTests {
         #expect(!link.scanning)
     }
 
+    @Test func aBulbSeenTooEarlyInAnotherBulbsScanGetsItsOwnChance() async {
+        await link.failRetryOnSight(of: first)
+        let firstDelayEnds = sleeper.takeTimers(for: LightStore.rescanDelay)
+        await link.failRetryOnSight(of: second)
+        await eventually { sleeper.isWaiting(for: LightStore.rescanDelay) }
+        let secondDelayEnds = sleeper.takeTimers(for: LightStore.rescanDelay)
+        let starts = link.scanStarts
+
+        firstDelayEnds()
+        await eventually { link.scanStarts == starts + 1 }
+        link.send(.discovered(b, name: "Lamp", rssi: -55))
+        link.send(.discovered(a, name: "Lamp", rssi: -55))
+        await eventually { first.connection == .connecting }
+        #expect(link.connects == [a, b, a, b, a])
+        link.drop(a, .unreachable)
+        await eventually { first.connection == .unreachable }
+
+        secondDelayEnds()
+        await eventually { link.scanStarts == starts + 2 }
+        link.send(.discovered(a, name: "Lamp", rssi: -50))
+        link.send(.discovered(b, name: "Lamp", rssi: -50))
+        await eventually { second.connection == .connecting }
+        #expect(link.connects == [a, b, a, b, a, b])
+    }
+
     @Test func scanningRunsWhileDiscoveringEvenWithEveryLightConnected() {
         store.setDiscovering(true)
         #expect(link.scanning)
