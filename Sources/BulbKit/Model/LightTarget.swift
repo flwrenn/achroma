@@ -45,7 +45,7 @@ public struct LightTarget: Identifiable {
     /// Connects again to the members that could not be reached. A member that needs pairing is left alone: retrying
     /// it drops its link to ask for pairing again, which only the pairing message should start.
     public func retryUnreachable() {
-        for light in lights where light.connection == .unreachable { light.retry() }
+        for light in lights where light.connection == .unreachable || light.connection == .noReport { light.retry() }
     }
 
     public func setBrightness(_ value: Brightness) { for light in lit { light.setBrightness(value) } }

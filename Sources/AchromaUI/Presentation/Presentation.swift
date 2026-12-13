@@ -109,6 +109,9 @@ struct Presentation {
                     (status, tone, stage) = ("Ready over Bluetooth", .live, controlsOr(.connecting))
                 case .needsPairing:
                     (status, tone, stage) = ("Not paired", .problem, .message(.needsPairing))
+                case .noReport:
+                    (status, tone, stage) = ("No response", .problem, controlsOr(.unreachable))
+                    alert = Self.noReportText(name)
                 case .unreachable:
                     (status, tone, stage) = ("Can't reach \(name)", .problem, controlsOr(.unreachable))
                     alert = Self.unreachableText(name)
@@ -120,6 +123,7 @@ struct Presentation {
                 }
                 let connected = members.count { $0.connection == .connected }
                 let unreachable = members.filter { $0.connection == .unreachable }
+                let silent = members.filter { $0.connection == .noReport }
                 let unpaired = members.filter { $0.connection == .needsPairing }
                 isQuiet = members.allSatisfy { $0.connection == .connected || $0.connection == .idle }
                 if connected == members.count {
@@ -129,13 +133,15 @@ struct Presentation {
                 } else {
                     status = "\(connected) of \(members.count) connected"
                 }
-                let troubled = !unreachable.isEmpty || !unpaired.isEmpty
+                let troubled = !unreachable.isEmpty || !silent.isEmpty || !unpaired.isEmpty
                 tone = troubled ? .problem : isQuiet ? .live : .pending
                 // With no state to show, say what is in the way: a light may still answer, or none will.
-                let settled = unreachable.count + unpaired.count == members.count
-                stage = controlsOr(!settled ? .connecting : unreachable.isEmpty ? .unpaired : .unreachable)
+                let settled = unreachable.count + silent.count + unpaired.count == members.count
+                stage = controlsOr(!settled ? .connecting : unpaired.count == members.count ? .unpaired : .unreachable)
                 if !unreachable.isEmpty {
                     alert = Self.unreachableText(names(unreachable))
+                } else if !silent.isEmpty {
+                    alert = Self.noReportText(names(silent))
                 } else if !unpaired.isEmpty {
                     pairingHint =
                         unpaired.count == 1
@@ -168,6 +174,7 @@ struct Presentation {
         case .connecting: "Connecting"
         case .needsPairing: "Not paired"
         case .unreachable: "Can't reach"
+        case .noReport: "No response"
         case .connected, .idle: state.map { $0.isOn ? Describe.percent($0.brightness) : "Off" } ?? "Connecting"
         }
     }
@@ -179,5 +186,9 @@ struct Presentation {
 
     static func unreachableText(_ name: String) -> String {
         "Can't reach \(name). Close the Hue app on your phone and try again."
+    }
+
+    private static func noReportText(_ name: String) -> String {
+        "No state received from \(name)."
     }
 }

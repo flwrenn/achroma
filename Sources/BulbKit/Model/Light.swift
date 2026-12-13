@@ -5,15 +5,19 @@ public enum Connection: Equatable, Sendable {
     /// Bluetooth is not on, and `LightStore.bluetooth` says why. No connection is attempted until it is.
     case waitingForBluetooth
     case connecting, connected
+    /// The link is up, but the bulb did not report its state in time.
+    case noReport
     case needsPairing, unreachable
     /// Released after the idle delay so the phone's Hue app can reach the bulb. The next intent reconnects.
     case idle
+
+    var acceptsReports: Bool { self == .connected || self == .noReport }
 
     /// Whether the bulb's state is on its way: connected, or still getting there.
     var awaitsReport: Bool {
         switch self {
         case .waitingForBluetooth, .connecting, .connected: true
-        case .needsPairing, .unreachable, .idle: false
+        case .noReport, .needsPairing, .unreachable, .idle: false
         }
     }
 }
@@ -30,8 +34,11 @@ public final class Light: Identifiable {
             linkLog.notice(
                 "\(self.id, privacy: .public) connection \(String(describing: oldValue), privacy: .public) -> \(String(describing: self.connection), privacy: .public)"
             )
-            if connection != .connected { reportedIsCurrent = false }
-            // No report is coming, so a held toggle must not fire on some later connection.
+            if connection != .connected {
+                reportDeadline = nil
+                reportedIsCurrent = false
+            }
+            // Once the wait ends, a late report must not fire a forgotten press.
             if !connection.awaitsReport { heldPowerToggle = false }
             connectionChanged(self)
         }
@@ -55,7 +62,7 @@ public final class Light: Identifiable {
     public var isUnconfirmed: Bool {
         guard reported != nil, !reportedIsCurrent else { return false }
         switch connection {
-        case .waitingForBluetooth, .connecting, .connected, .idle: return true
+        case .waitingForBluetooth, .connecting, .connected, .noReport, .idle: return true
         case .needsPairing, .unreachable: return false
         }
     }
@@ -64,6 +71,7 @@ public final class Light: Identifiable {
     public var isSettled: Bool { inFlight == nil && pending == nil && target.isEmpty && !heldPowerToggle }
 
     public static let targetTimeout: Duration = .seconds(2)
+    static let firstReportTimeout: Duration = .seconds(5)
 
     /// On, or asked to be. A light told to turn on before its first state counts, so what follows the power reaches it.
     var isHeadedOn: Bool { (target.isOn ?? reported?.isOn ?? false) != heldPowerToggle }
@@ -84,6 +92,9 @@ public final class Light: Identifiable {
     private var nextToken = 0
     /// Whether `reported` came from the present connection. It turns false whenever the connection is not up.
     private var reportedIsCurrent = false
+    @ObservationIgnored private var reportDeadline: Task<Void, Never>? {
+        didSet { oldValue?.cancel() }
+    }
     /// A power toggle made while `reported` is not current, waiting for the bulb's report to decide it.
     private var heldPowerToggle = false
     /// Counts connects, so a first read decides, and a failed write waits for a drop, only for its own connection.
@@ -127,13 +138,13 @@ public final class Light: Identifiable {
         heldPowerToggle.toggle()
     }
 
-    /// Connects again after the bulb was unreachable or refused an unpaired connection.
+    /// Connects again after the bulb was unreachable, silent, or refused an unpaired connection.
     public func retry() {
         switch connection {
         case .unreachable, .idle:
             connect()
-        case .needsPairing:
-            // The refused link can stay up, so drop it to make the bulb ask for pairing again.
+        case .needsPairing, .noReport:
+            // The link can stay up with a read outstanding. A connect alone would do nothing.
             link?.disconnect(id)
             connect()
         case .waitingForBluetooth, .connecting, .connected:
@@ -223,11 +234,9 @@ public final class Light: Identifiable {
             target.clear(field)
             expiryTokens[field] = nil
         }
-        if connection == .connected { decideHeldToggle() }
-    }
-
-    /// Called once the bulb has reported on this connection, or once it is clear that it will not.
-    private func decideHeldToggle() {
+        if connection == .noReport { connection = .connected }
+        guard connection == .connected, !reportedIsCurrent else { return }
+        reportDeadline = nil
         reportedIsCurrent = true
         guard heldPowerToggle else { return }
         heldPowerToggle = false
@@ -237,24 +246,25 @@ public final class Light: Identifiable {
     /// - Parameter token: `connectToken` when the connection came up. A reply can land after a newer connection
     ///   began, and the state it carries is from before that connection, so it decides nothing for it.
     private func readState(_ token: Int) async {
-        guard connectToken == token else { return }
+        guard connectToken == token, connection == .connected, !reportedIsCurrent, let link else { return }
+        // A notification can answer even if the read fails. Bound the wait from the start in case the read hangs.
+        reportDeadline = Task { [weak self, sleep] in
+            try? await sleep(Self.firstReportTimeout)
+            guard !Task.isCancelled else { return }
+            self?.connection = .noReport
+        }
         do {
-            guard let data = try await link?.readState(of: id) else { return }
+            let data = try await link.readState(of: id)
             let state = try HueCodec.decodeState(data)
-            guard connectToken == token else { return }
+            guard connectToken == token, connection.acceptsReports, !reportedIsCurrent else { return }
             linkLog.notice("\(self.id, privacy: .public) reports \(state.isOn ? "on" : "off", privacy: .public)")
             receive(state)
         } catch {
             linkLog.notice(
                 "\(self.id, privacy: .public) first read failed: \(String(describing: error), privacy: .public)")
-            guard connectToken == token else { return }
-            if error as? LinkError == .notPaired {
-                if connection != .waitingForBluetooth { connection = .needsPairing }
-                return
+            if connectToken == token, error as? LinkError == .notPaired, connection != .waitingForBluetooth {
+                connection = .needsPairing
             }
-            // A failed first read leaves `reported` as it was until the next notification. A held toggle falls
-            // back to the last state seen and is not left waiting for a notification that may be long in coming.
-            if connection == .connected { decideHeldToggle() }
         }
     }
 
@@ -270,7 +280,7 @@ public final class Light: Identifiable {
 
     func reconnectIfDropped() {
         switch connection {
-        case .idle, .unreachable: connect()
+        case .idle, .unreachable, .noReport: retry()
         case .waitingForBluetooth, .connecting, .connected, .needsPairing: break
         }
     }
@@ -287,13 +297,14 @@ public final class Light: Identifiable {
     /// The idle release. Settles on idle before the drop arrives: a drop seen while connecting reads as retry's own.
     func release() {
         switch connection {
-        case .connecting, .connected: connection = .idle
+        case .connecting, .connected, .noReport: connection = .idle
         case .waitingForBluetooth, .needsPairing, .unreachable, .idle: break
         }
         link?.disconnect(id)
     }
 
     func forget() {
+        reportDeadline = nil
         link?.disconnect(id)
         link = nil
         heldPowerToggle = false

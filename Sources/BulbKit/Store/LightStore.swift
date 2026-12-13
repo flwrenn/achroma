@@ -186,7 +186,7 @@ public final class LightStore {
     /// with the idle release.
     private func updateScanning() {
         link.setScanning(
-            !released && (discovering || lights.isEmpty || lights.contains { $0.connection != .connected }))
+            !released && (discovering || lights.isEmpty || lights.contains { !$0.connection.acceptsReports }))
     }
 
     // MARK: Link events

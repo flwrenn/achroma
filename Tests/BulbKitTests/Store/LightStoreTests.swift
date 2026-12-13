@@ -102,6 +102,7 @@ final class ManualSleeper {
     private var waiting: [(duration: Duration, continuation: CheckedContinuation<Void, Never>)] = []
 
     func sleep(_ duration: Duration) async {
+        guard !Task.isCancelled else { return }
         await withCheckedContinuation { waiting.append((duration, $0)) }
     }
 
@@ -765,6 +766,70 @@ struct LightStoreTests {
         await eventually { !link.writes.isEmpty }
         #expect(link.writes == [hex("010101")])
         link.completeWrite()
+    }
+
+    @Test func aMalformedFirstReadTimesOutWithoutGuessingOrPolling() async {
+        await releaseAndSwitchOffElsewhere()
+        let off = link.stateToRead
+        link.stateToRead = Data()
+        light.togglePower()
+        link.send(.connected(bulb))
+        await eventually { sleeper.isWaiting(for: Light.firstReportTimeout) }
+        #expect(light.isUnconfirmed)
+        sleeper.fire(Light.firstReportTimeout)
+        await eventually { light.connection == .noReport }
+        #expect(light.isSettled)
+        #expect(light.isUnconfirmed)
+        #expect(light.displayed?.isOn == true)
+        #expect(link.reads == 2)
+        #expect(!link.scanning)
+
+        link.send(.state(bulb, off))
+        await eventually { light.reported?.isOn == false }
+        #expect(light.connection == .connected)
+        #expect(!light.isUnconfirmed)
+        #expect(light.isSettled)
+        #expect(link.writes.isEmpty)
+    }
+
+    @Test func aNotificationWinsOverAnOutstandingFirstReadAndItsTimeout() async {
+        await releaseAndSwitchOffElsewhere()
+        link.holdsReads = true
+        store.setInUse(true)
+        link.send(.connected(bulb))
+        await eventually { link.readsWaiting == 1 && sleeper.isWaiting(for: Light.firstReportTimeout) }
+        link.send(.state(bulb, link.stateToRead))
+        await eventually { light.reported?.isOn == false }
+
+        link.answerRead(hex("01010102017d03022001"))
+        sleeper.fire(Light.firstReportTimeout)
+        for _ in 0..<50 { await Task.yield() }
+        #expect(light.connection == .connected)
+        #expect(!light.isUnconfirmed)
+        #expect(light.displayed?.isOn == false)
+    }
+
+    @Test func aLightWithNoStateAndAStuckReadCanRetry() async {
+        let other = BulbID(UUID())
+        link.holdsReads = true
+        let newLight = store.add(other)
+        link.send(.connected(other))
+        await eventually { link.readsWaiting == 1 && sleeper.isWaiting(for: Light.firstReportTimeout) }
+        sleeper.fire(Light.firstReportTimeout)
+        await eventually { newLight.connection == .noReport }
+        #expect(newLight.displayed == nil)
+        #expect(!link.scanning)
+
+        store.target?.retryUnreachable()
+        #expect(link.disconnects == [other])
+        #expect(link.connects == [bulb, other, other])
+        link.send(.disconnected(other, nil))
+        link.send(.connected(other))
+        await eventually { link.readsWaiting == 2 }
+        link.answerRead(hex("01010002017d03022001"))
+        link.answerRead(link.stateToRead)
+        await eventually { newLight.reported?.isOn == true }
+        #expect(newLight.displayed?.isOn == true)
     }
 
     @Test func aPowerToggleWhileConnectedIsSentAtOnce() async {

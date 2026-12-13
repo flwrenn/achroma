@@ -91,6 +91,9 @@ struct GroupPresentationTests {
         #expect(all([.connecting, .unreachable, .needsPairing], displayed: nil).stage == .message(.connecting))
         #expect(all([.connected, .connected, .connected], displayed: nil).stage == .message(.connecting))
         #expect(all([.unreachable, .unreachable, .needsPairing], displayed: nil).stage == .message(.unreachable))
+        let silent = all([.noReport, .needsPairing], displayed: nil)
+        #expect(silent.stage == .message(.unreachable))
+        #expect(silent.alert == "No state received from Desk lamp.")
         #expect(all([.needsPairing, .needsPairing, .needsPairing], displayed: nil).stage == .message(.unpaired))
     }
 
@@ -155,6 +158,15 @@ struct LightPresentationTests {
         #expect(shown.alert == "Can't reach Desk lamp. Close the Hue app on your phone and try again.")
         #expect(light(.unreachable, displayed: nil).stage == .message(.unreachable))
         #expect(light(.unreachable, displayed: nil).controlled == nil)
+    }
+
+    @Test func aSilentLightOffersRetryEvenBeforeItsFirstState() {
+        let shown = light(.noReport, displayed: nil)
+        #expect(shown.stage == .message(.unreachable))
+        #expect(shown.alert == "No state received from Desk lamp.")
+        #expect(shown.tone == .problem)
+        #expect(!shown.isQuiet)
+        #expect(Presentation.rowStatus(.noReport, state) == "No response")
     }
 
     @Test func theLastStateSeenIsTentativeUntilTheBulbReportsAgain() {

@@ -123,6 +123,7 @@ func check(_ store: LightStore) throws {
                 "bulb \(light.id) is not paired with this Mac. Make it discoverable in the Hue app, then accept the macOS pairing prompt (see README)."
             )
         case .unreachable: throw CLIError("bulb \(light.id) is unreachable")
+        case .noReport: throw CLIError("bulb \(light.id) did not report its state")
         case .waitingForBluetooth, .connecting, .connected, .idle: break
         }
     }
