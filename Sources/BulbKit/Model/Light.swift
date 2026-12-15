@@ -293,7 +293,7 @@ public final class Light: Identifiable {
         if !startingUp { heldPowerToggle = false }
     }
 
-    /// The idle release. Settles on idle before the drop arrives: a drop seen while connecting reads as retry's own.
+    /// The idle release. Settles on idle at once, so a late drop or a write the release cut off finds it released.
     func release() {
         switch connection {
         case .connecting, .connected, .noReport: connection = .idle
@@ -329,13 +329,13 @@ public final class Light: Identifiable {
         let wasConnected = connection == .connected
         switch error {
         case nil:
-            // The drop `retry` asked for arrives after its reconnect began; the link holds that reconnect until
-            // the old link has closed, so stay connecting.
-            if connection != .connecting { connection = .idle }
+            // Only `release` and `forget` get here. The drop `retry` asks for carries the session it closed, and the
+            // store discards it once the reconnect has a new session.
+            connection = .idle
         case .notPaired: connection = .needsPairing
         case .unreachable, .other:
-            // Marking a released light unreachable lets a failed write reconnect it for queued intents.
-            // A refused link must keep the pairing steps and wait for the user to retry.
+            // A released light stays idle: marked unreachable, the write the release cut off would reconnect it to
+            // send what is queued with no window open. A refused link keeps the pairing steps for the user.
             if connection != .idle, connection != .needsPairing { connection = .unreachable }
         }
         // Intents queued behind a write that the drop failed reconnect here. A failed connect must not, or it
