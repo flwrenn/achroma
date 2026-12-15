@@ -293,7 +293,8 @@ public final class Light: Identifiable {
         if !startingUp { heldPowerToggle = false }
     }
 
-    /// The idle release. Settles on idle at once, so a late drop or a write the release cut off finds it released.
+    /// The idle release. A light with a link up or on its way settles on idle at once, so a late drop or a write the
+    /// release cut off finds it released.
     func release() {
         switch connection {
         case .connecting, .connected, .noReport: connection = .idle
@@ -329,8 +330,8 @@ public final class Light: Identifiable {
         let wasConnected = connection == .connected
         switch error {
         case nil:
-            // Only `release` and `forget` get here. The drop `retry` asks for carries the session it closed, and the
-            // store discards it once the reconnect has a new session.
+            // Only the drop `release` asks for gets here. The store has removed a light before `forget` disconnects
+            // it, and the drop `retry` asks for carries the session it closed, which the reconnect has replaced.
             connection = .idle
         case .notPaired: connection = .needsPairing
         case .unreachable, .other:
