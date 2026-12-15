@@ -5,8 +5,9 @@
 //   achroma-probe <bulb-uuid> [rounds] [transcript-file]   run every scenario `rounds` times (default 3)
 //   achroma-probe <bulb-uuid> info                          print model and software from Device Information
 //
-// Quit Achroma first, or it can hold the bulb. Only brightness is written, and it is put back at the end. The LCA012
-// stores brightness while off, so a lamp that is off stays off.
+// Quit Achroma first, or it can hold the bulb. Only brightness is written, and the value read at the start is put back
+// at the end, over any change made from elsewhere during the run. The LCA012 stores brightness while off, so a lamp
+// that is off stays off. Exits 1 unless every scenario passed and the brightness was put back.
 import BulbKit
 import CoreBluetooth
 import Foundation
@@ -226,7 +227,8 @@ final class Probe {
             "write cut: \(cut), writes before reopen: \(outcomes.map { $0 ? "ok" : "failed" }), "
             + "stayed idle 6 s: \(stayedIdle), bulb raw \(onBulb.map(String.init) ?? "?") (want \(want.sorted()))"
         if cutTheQueuedWrite { detail += ", cut write \(onBulb == queued ? "reached the bulb" : "lost")" }
-        record(name, stayedIdle && onBulb.map(want.contains) == true, detail)
+        // A release that lands after every write answered tested nothing.
+        record(name, cut && stayedIdle && onBulb.map(want.contains) == true, detail)
     }
 
     /// An intent sent while the cut-off write finishes reconnects at once and reaches the bulb.
@@ -254,7 +256,7 @@ final class Probe {
         guard reconnected else { return record(name, false, "no reconnect: \(light.connection), cut \(cut)") }
         let onBulb = await bulbRaw()
         record(
-            name, onBulb == intent,
+            name, cut && onBulb == intent,
             "write cut: \(cut), reconnected, bulb raw \(onBulb.map(String.init) ?? "?") (want \(intent))")
     }
 
@@ -393,11 +395,12 @@ extension DeviceInfoReader: @preconcurrency CBCentralManagerDelegate, @preconcur
 struct HardwareProbe {
     @MainActor static func main() async {
         var arguments = CommandLine.arguments.dropFirst()
-        guard let id = arguments.popFirst().flatMap(UUID.init(uuidString:)) else {
+        func usage() -> Never {
             print("usage: achroma-probe <bulb-uuid> [rounds] [transcript-file] | achroma-probe <bulb-uuid> info")
             print("`achroma-cli scan` lists the UUIDs.")
             exit(2)
         }
+        guard let id = arguments.popFirst().flatMap(UUID.init(uuidString:)) else { usage() }
         let bulb = BulbID(id)
         if arguments.first == "info" {
             let reader = DeviceInfoReader(bulb: bulb)
@@ -407,8 +410,12 @@ struct HardwareProbe {
             print(reader.values.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n"))
             return
         }
-        let repeats = Int(arguments.first ?? "") ?? 3
-        let transcriptPath = arguments.dropFirst().first
+        var repeats = 3
+        if let given = arguments.popFirst() {
+            guard let count = Int(given), count > 0 else { usage() }
+            repeats = count
+        }
+        let transcriptPath = arguments.popFirst()
         do {
             let probe = try await Probe(bulb: bulb)
             guard await probe.ready() else { throw ProbeError("could not connect: \(probe.light.connection)") }
@@ -427,6 +434,7 @@ struct HardwareProbe {
             if let transcriptPath {
                 try transcript.joined(separator: "\n").write(toFile: transcriptPath, atomically: true, encoding: .utf8)
             }
+            if passed < probe.results.count || !restored { exit(1) }
         } catch {
             print("probe failed: \(error)")
             if let transcriptPath {
