@@ -234,15 +234,17 @@ final class Probe {
         guard await waitFor(.seconds(20), { confirmed }) else {
             return record(name, false, "reopen did not settle: \(light.connection)")
         }
+        let afterReopen = Array(link.writeOutcomes.dropFirst(writesBefore + outcomes.count))
         let onBulb = await bulbRaw()
-        // Only what is queued behind the cut write survives it. When the first write answered in time, the queued one
-        // is the write the release cut, nothing is left behind it, and the bulb has it only if it got out before the
-        // cancel. The LCA012 has shown both. Any other mix, a release after every answer included, tested nothing.
-        let cutTheFirstWrite = outcomes == [.cut]
-        let cutTheQueuedWrite = outcomes == [.answered, .cut]
+        // Only what is queued behind the cut write survives it, and the reopen sends it once. When the first write
+        // answered in time, the queued one is the write the release cut, nothing is left behind it, the reopen sends
+        // nothing, and the bulb has it only if it got out before the cancel. The LCA012 has shown both. Any other mix,
+        // a release after every answer included, tested nothing. The bulb's value alone could match by chance.
+        let cutTheFirstWrite = outcomes == [.cut] && afterReopen == [.answered]
+        let cutTheQueuedWrite = outcomes == [.answered, .cut] && afterReopen.isEmpty
         let want: Set<UInt8> = cutTheQueuedWrite ? [first, queued] : [queued]
         var detail =
-            "writes before reopen: \(outcomes), stayed idle 6 s: \(stayedIdle), "
+            "writes before reopen: \(outcomes), after: \(afterReopen), stayed idle 6 s: \(stayedIdle), "
             + "bulb raw \(onBulb.map(String.init) ?? "?") (want \(want.sorted()))"
         if cutTheQueuedWrite { detail += ", cut write \(onBulb == queued ? "reached the bulb" : "lost")" }
         record(
@@ -284,7 +286,12 @@ final class Probe {
         set(first)
         let reconnected = await waitFor(.seconds(20)) { link.connects > connectsBefore && confirmed }
         let outcomes = Array(link.writeOutcomes.dropFirst(writesBefore))
-        guard reconnected else { return record(name, false, "no reconnect: \(light.connection), writes \(outcomes)") }
+        guard reconnected else {
+            return record(
+                name, false,
+                "reconnect did not settle: connects +\(link.connects - connectsBefore), "
+                    + "\(light.connection), writes \(outcomes)")
+        }
         let onBulb = await bulbRaw()
         let raced = outcomes.first == .cut && inFlightAtIntent == whileInFlight
         record(
