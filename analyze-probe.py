@@ -55,10 +55,15 @@ def main(paths):
             last_disconnect = None
             latest_connect = 0
             saw_late_drop = saw_late_read = False
+            # The 80 ms statistics describe a cut queued write; a run where the release cut the first write instead
+            # has no queued write to time.
+            answered_before_cut = False
+            cut_seen = False
             for i, (t, text) in enumerate(events):
                 if text.startswith("write start"):
                     start = t
                 elif text == "write ok" and start is not None:
+                    answered_before_cut = answered_before_cut or not cut_seen
                     answered.append((t - start) * 1000)
                     start = None
                 elif text == "disconnect":
@@ -70,7 +75,8 @@ def main(paths):
                     between = between[: between.index(text)] if text in between else between
                     if any(x.startswith("connect ->") for x in between):
                         reconnect_before_failure += 1
-                    if k == "cut 80 ms" and start is not None:
+                    cut_seen = True
+                    if k == "cut 80 ms" and start is not None and answered_before_cut:
                         cut80.append(round((last_disconnect - start) * 1000))
                     start = None
                 m = re.match(r"connect -> token (\d+)", text)
@@ -86,7 +92,7 @@ def main(paths):
                         saw_late_read = True
             late_drop0 += saw_late_drop
             late_read0 += saw_late_read
-            if k == "cut 80 ms":
+            if k == "cut 80 ms" and answered_before_cut:
                 starts = [tt for tt, x in events if x.startswith("write start")]
                 ok_times = [tt for tt, x in events if x == "write ok"]
                 if starts and ok_times:
