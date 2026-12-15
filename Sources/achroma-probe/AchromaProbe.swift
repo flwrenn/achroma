@@ -183,6 +183,15 @@ final class Probe {
 
     func set(_ raw: UInt8) { light.setBrightness(Brightness(raw: raw)!) }
 
+    /// Sets a brightness and checks the bulb took it. The write must be answered: a rejected one settles too, and the
+    /// brightness can match by chance.
+    func confirm(_ raw: UInt8) async -> Bool {
+        let writesBefore = link.writeOutcomes.count
+        set(raw)
+        let settled = await waitFor(.seconds(5)) { light.isSettled && light.reported?.brightness.raw == raw }
+        return settled && Array(link.writeOutcomes.dropFirst(writesBefore)) == [.answered]
+    }
+
     func ready() async -> Bool {
         link.onWriteStart = nil
         link.onReadStart = nil
@@ -246,7 +255,10 @@ final class Probe {
         var detail =
             "writes before reopen: \(outcomes), after: \(afterReopen), stayed idle 6 s: \(stayedIdle), "
             + "bulb raw \(onBulb.map(String.init) ?? "?") (want \(want.sorted()))"
-        if cutTheQueuedWrite { detail += ", cut write \(onBulb == queued ? "reached the bulb" : "lost")" }
+        if cutTheQueuedWrite {
+            let fate = onBulb == queued ? "reached the bulb" : onBulb == first ? "lost" : "unknown"
+            detail += ", cut write \(fate)"
+        }
         record(
             name, (cutTheFirstWrite || cutTheQueuedWrite) && stayedIdle && onBulb.map(want.contains) == true, detail)
     }
@@ -293,10 +305,11 @@ final class Probe {
                     + "\(light.connection), writes \(outcomes)")
         }
         let onBulb = await bulbRaw()
-        let raced = outcomes.first == .cut && inFlightAtIntent == whileInFlight
+        // The release cut the first write and the intent's own write was answered; a rejected one settles too.
+        let raced = outcomes == [.cut, .answered] && inFlightAtIntent == whileInFlight
         record(
             name, raced && onBulb == intent,
-            "first write \(outcomes.first.map { "\($0)" } ?? "?"), in flight at intent: "
+            "writes \(outcomes), in flight at intent: "
                 + "\(inFlightAtIntent.map { "\($0)" } ?? "?"), reconnected, "
                 + "bulb raw \(onBulb.map(String.init) ?? "?") (want \(intent))")
     }
@@ -319,9 +332,7 @@ final class Probe {
             return record(name, false, "reopen did not settle: \(light.connection)")
         }
         let stable = await holds(for: .seconds(2)) { light.connection == .connected }
-        let target = value()
-        set(target)
-        let settled = await waitFor(.seconds(5)) { light.isSettled && light.reported?.brightness.raw == target }
+        let settled = await confirm(value())
         record(
             name, stable && settled,
             "connects +\(link.connects - connectsBefore), stayed connected 2 s: \(stable), intent settled: \(settled)")
@@ -353,9 +364,7 @@ final class Probe {
             return record(
                 name, false, "reopen did not settle: \(light.connection), connects +\(link.connects - connectsBefore)")
         }
-        let target = value()
-        set(target)
-        let settled = await waitFor(.seconds(5)) { light.isSettled && light.reported?.brightness.raw == target }
+        let settled = await confirm(value())
         // A read that answered before the release tested nothing.
         let firstRead = link.readOutcomes.dropFirst(readsBefore).first
         record(
