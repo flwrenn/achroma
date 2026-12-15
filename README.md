@@ -20,6 +20,8 @@ scripts/run.sh       # builds dist/Achroma.app and opens it
 scripts/bundle.sh    # builds dist/Achroma.app only, icon included
 ```
 
+To see which commit your installed app was built from, run `plutil -extract AchromaCommit raw ~/Applications/Achroma.app/Contents/Info.plist`.
+
 To try the interface without bulbs, run `swift run Achroma --simulate 3`. For development, run `scripts/setup.sh` once per clone and `scripts/check.sh` before pushing. [AGENTS.md](AGENTS.md) describes the checks and review workflow.
 
 Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.app`. macOS grants Bluetooth only to a bundle whose `Info.plist` says why it needs it, so `swift run Achroma` cannot reach the bulb. The bundle is signed ad hoc. Each rebuild changes that signature, so macOS re-checks Bluetooth access on the next launch, and the window shows "Waiting for Bluetooth access" until it does. On first launch macOS asks for Bluetooth access. If you decline, allow it later in **System Settings → Privacy & Security → Bluetooth**.

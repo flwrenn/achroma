@@ -9,6 +9,13 @@ cd "$root"
 swift build -c release --product Achroma
 # The deployment target lives in Package.swift; the bundle states the same minimum.
 minimum=$(swift package dump-package | plutil -extract platforms.0.version raw -)
+# CFBundleVersion must be numeric, so the commit gets its own key. Untracked
+# files count as dirty because SwiftPM compiles every file under Sources/.
+if commit=$(git rev-parse HEAD 2>/dev/null); then
+	[ -z "$(git status --porcelain)" ] || commit="$commit-dirty"
+else
+	commit=unknown
+fi
 bin=$(swift build -c release --product Achroma --show-bin-path)/Achroma
 
 app=dist/Achroma.app
@@ -47,6 +54,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 	<string>0.1</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>AchromaCommit</key>
+	<string>$commit</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$minimum</string>
 	<key>NSHighResolutionCapable</key>
