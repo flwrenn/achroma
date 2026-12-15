@@ -10,6 +10,7 @@ Software 1.164.2, read from the bulb's Device Information service. Achroma was q
 | release-races-run-4-one-round.txt | CodeRabbit fixes (28aad50) | 1 | 11/11 |
 | release-races-6-rounds.txt (run 5) | race checks (704908a) | 6 | 65/66 |
 | release-races-run-6-stricter-probe.txt | reopen write checks (1398c17) | 1 | 11/11 |
+| release-races-run-7-final-probe.txt | every confirming write checked (ad287b9) | 1 | 11/11 |
 
 The doc's numbers come from run 5 and, for the lost-or-applied split, run 3: `python3 -I analyze-probe.py release-races-6-rounds.txt`.
 
