@@ -29,8 +29,17 @@ final class RecordingLink: BulbLink {
     let inner = CoreBluetoothLink()
     let events: AsyncStream<LinkEvent>
     private let continuation: AsyncStream<LinkEvent>.Continuation
+    /// How an operation ended. `cut` is what the release does to it: a failure as unreachable after a disconnect went
+    /// out while it was outstanding. Any other failure is not the race.
+    enum Outcome: CustomStringConvertible {
+        case answered, cut, failed
+        var description: String { "\(self == .answered ? "ok" : self == .cut ? "cut" : "failed")" }
+    }
+
     private(set) var connects = 0
-    private(set) var writeOutcomes: [Bool] = []
+    private(set) var disconnects = 0
+    private(set) var writeOutcomes: [Outcome] = []
+    private(set) var readOutcomes: [Outcome] = []
     var onWriteStart: (() -> Void)?
     var onReadStart: (() -> Void)?
     var onDisconnect: (() -> Void)?
@@ -70,6 +79,7 @@ final class RecordingLink: BulbLink {
 
     func disconnect(_ bulb: BulbID) {
         note("disconnect")
+        disconnects += 1
         inner.disconnect(bulb)
         if let hook = onDisconnect {
             onDisconnect = nil
@@ -82,6 +92,7 @@ final class RecordingLink: BulbLink {
 
     func write(_ data: Data, to bulb: BulbID) async throws {
         note("write start \(hex(data))")
+        let disconnectsAtStart = disconnects
         if let hook = onWriteStart {
             onWriteStart = nil
             hook()
@@ -89,16 +100,17 @@ final class RecordingLink: BulbLink {
         do {
             try await inner.write(data, to: bulb)
             note("write ok")
-            writeOutcomes.append(true)
+            writeOutcomes.append(.answered)
         } catch {
             note("write failed: \(error)")
-            writeOutcomes.append(false)
+            writeOutcomes.append(outcome(of: error, since: disconnectsAtStart))
             throw error
         }
     }
 
     func readState(of bulb: BulbID) async throws -> Data {
         note("read start")
+        let disconnectsAtStart = disconnects
         if let hook = onReadStart {
             onReadStart = nil
             hook()
@@ -106,11 +118,17 @@ final class RecordingLink: BulbLink {
         do {
             let data = try await inner.readState(of: bulb)
             note("read ok \(hex(data))")
+            readOutcomes.append(.answered)
             return data
         } catch {
             note("read failed: \(error)")
+            readOutcomes.append(outcome(of: error, since: disconnectsAtStart))
             throw error
         }
+    }
+
+    private func outcome(of error: any Error, since disconnectsAtStart: Int) -> Outcome {
+        error as? LinkError == .unreachable && disconnects > disconnectsAtStart ? .cut : .failed
     }
 }
 
@@ -211,53 +229,69 @@ final class Probe {
         let stayedIdle = await holds(for: .seconds(6)) {
             light.connection == .idle && link.connects == connectsAtRelease
         }
-        let outcomes = link.writeOutcomes.dropFirst(writesBefore)
-        let cut = outcomes.contains(false)
+        let outcomes = Array(link.writeOutcomes.dropFirst(writesBefore))
         store.setInUse(true)
         guard await waitFor(.seconds(20), { confirmed }) else {
             return record(name, false, "reopen did not settle: \(light.connection)")
         }
         let onBulb = await bulbRaw()
-        // Only what is queued behind the cut write survives it. When the first write finished in time, the queued one
+        // Only what is queued behind the cut write survives it. When the first write answered in time, the queued one
         // is the write the release cut, nothing is left behind it, and the bulb has it only if it got out before the
-        // cancel. The LCA012 has shown both.
-        let cutTheQueuedWrite = outcomes.first == true && outcomes.last == false
+        // cancel. The LCA012 has shown both. Any other mix, a release after every answer included, tested nothing.
+        let cutTheFirstWrite = outcomes == [.cut]
+        let cutTheQueuedWrite = outcomes == [.answered, .cut]
         let want: Set<UInt8> = cutTheQueuedWrite ? [first, queued] : [queued]
         var detail =
-            "write cut: \(cut), writes before reopen: \(outcomes.map { $0 ? "ok" : "failed" }), "
-            + "stayed idle 6 s: \(stayedIdle), bulb raw \(onBulb.map(String.init) ?? "?") (want \(want.sorted()))"
+            "writes before reopen: \(outcomes), stayed idle 6 s: \(stayedIdle), "
+            + "bulb raw \(onBulb.map(String.init) ?? "?") (want \(want.sorted()))"
         if cutTheQueuedWrite { detail += ", cut write \(onBulb == queued ? "reached the bulb" : "lost")" }
-        // A release that lands after every write answered tested nothing.
-        record(name, cut && stayedIdle && onBulb.map(want.contains) == true, detail)
+        record(
+            name, (cutTheFirstWrite || cutTheQueuedWrite) && stayedIdle && onBulb.map(want.contains) == true, detail)
     }
 
-    /// An intent sent while the cut-off write finishes reconnects at once and reaches the bulb.
-    func intentDuringCutOffWrite(intentAfterMs delay: Int) async {
-        let name = "intent \(delay) ms after the release that cuts a write reconnects"
+    /// An intent reconnects at once and reaches the bulb, whether it comes while the release's cut write is still in
+    /// flight on the light or after that write failed.
+    func intentAfterCutOffWrite(whileInFlight: Bool) async {
+        let name =
+            whileInFlight
+            ? "intent while the cut write is still in flight reconnects"
+            : "intent 50 ms after the cut write failed reconnects"
         note("== \(name)")
         guard await ready() else { return record(name, false, "not ready: \(light.connection)") }
         let first = value()
         let intent = value()
         let connectsBefore = link.connects
         let writesBefore = link.writeOutcomes.count
+        var inFlightAtIntent: Bool?
+        func sendIntent() {
+            // The write's failure is recorded when its task runs, so an unrecorded write is still in flight on the light.
+            inFlightAtIntent = link.writeOutcomes.count == writesBefore
+            note("intent sent")
+            set(intent)
+        }
         link.onWriteStart = { [self] in
-            link.onDisconnect = { [self] in
-                Task { [self] in
-                    if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
-                    note("intent sent")
-                    set(intent)
+            link.onDisconnect = {
+                // The release has failed the write, but its task has not run yet. Only an intent sent before it runs
+                // finds the write in flight; a task started here would run after it.
+                if whileInFlight { return sendIntent() }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(50))
+                    sendIntent()
                 }
             }
             Task { [self] in store.setInUse(false) }
         }
         set(first)
         let reconnected = await waitFor(.seconds(20)) { link.connects > connectsBefore && confirmed }
-        let cut = link.writeOutcomes.dropFirst(writesBefore).contains(false)
-        guard reconnected else { return record(name, false, "no reconnect: \(light.connection), cut \(cut)") }
+        let outcomes = Array(link.writeOutcomes.dropFirst(writesBefore))
+        guard reconnected else { return record(name, false, "no reconnect: \(light.connection), writes \(outcomes)") }
         let onBulb = await bulbRaw()
+        let raced = outcomes.first == .cut && inFlightAtIntent == whileInFlight
         record(
-            name, cut && onBulb == intent,
-            "write cut: \(cut), reconnected, bulb raw \(onBulb.map(String.init) ?? "?") (want \(intent))")
+            name, raced && onBulb == intent,
+            "first write \(outcomes.first.map { "\($0)" } ?? "?"), in flight at intent: "
+                + "\(inFlightAtIntent.map { "\($0)" } ?? "?"), reconnected, "
+                + "bulb raw \(onBulb.map(String.init) ?? "?") (want \(intent))")
     }
 
     /// Reopening right after the release takes up the new connection while the old one's events are still buffered.
@@ -296,6 +330,7 @@ final class Probe {
             return record(name, false, "never released: \(light.connection)")
         }
         let connectsBefore = link.connects
+        let readsBefore = link.readOutcomes.count
         link.onReadStart = { [self] in
             link.onDisconnect = { [self] in
                 Task { [self] in
@@ -314,7 +349,12 @@ final class Probe {
         let target = value()
         set(target)
         let settled = await waitFor(.seconds(5)) { light.isSettled && light.reported?.brightness.raw == target }
-        record(name, settled, "connects +\(link.connects - connectsBefore), intent settled: \(settled)")
+        // A read that answered before the release tested nothing.
+        let firstRead = link.readOutcomes.dropFirst(readsBefore).first
+        record(
+            name, firstRead == .cut && settled,
+            "first read \(firstRead.map { "\($0)" } ?? "?"), connects +\(link.connects - connectsBefore), "
+                + "intent settled: \(settled)")
     }
 
     func restore(raw: UInt8) async -> Bool {
@@ -424,7 +464,7 @@ struct HardwareProbe {
             for round in 1...repeats {
                 print("-- round \(round)")
                 for delay in [0, 20, 80] { await probe.cutOffWriteKeepsQueue(releaseAfterMs: delay) }
-                for delay in [0, 50] { await probe.intentDuringCutOffWrite(intentAfterMs: delay) }
+                for inFlight in [true, false] { await probe.intentAfterCutOffWrite(whileInFlight: inFlight) }
                 for delay in [0, 10, 100, 500] { await probe.quickReopen(afterMs: delay) }
                 for delay in [0, 50] { await probe.earlierFirstRead(reopenAfterMs: delay) }
             }
