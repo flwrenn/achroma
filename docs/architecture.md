@@ -288,15 +288,16 @@ The link gives each new connection attempt a token, including an attempt it refu
 
 A late disconnect with `.unreachable` or `.other` leaves a released light in `.idle`. Marking it unreachable would let the failed write reconnect the bulb to send queued changes. A pairing refusal still puts the light in `.needsPairing`.
 
-Measured on the LCA012 (software 1.164.2, read from its Device Information service) with `achroma-probe` on 2026-12-15, six rounds of each case:
+Measured on the LCA012 (software 1.164.2, read from its Device Information service) with `achroma-probe` on 2026-12-15, six rounds of each case, 65 of 66 runs passing. A case passes only if the race it names happened: the write or read failed as unreachable after the release's disconnect, and the intent came while the cut write was in flight or after it failed, as named.
 
 - A release 0 or 20 ms after a write went out cut that write. The light stayed idle with no connect for 6 s, and the intent queued behind it reached the bulb when the app reopened: 12 of 12.
-- At 80 ms the first write had its answer (a median of 59 ms over 68 answered writes, 35 to 91 ms), and the release cut the queued write about 25 ms after it went out. Nothing was queued behind it, so the reopen sent nothing. The light stayed idle in 6 of 6, and the bulb had applied the cut write in 3 of 6: `end()` loses the answer, not always the write. The light counts the write as lost either way and shows the last report until the first read after the reopen.
-- An intent sent 0 or 50 ms after that release reconnected at once and reached the bulb: 12 of 12.
-- A reopen 0, 10, 100 or 500 ms after the release took up the new connection and settled: 24 of 24. At 0 ms the old connection's drop arrived after the new connect began, in 6 of 6, and was ignored.
-- A release during the first read, then a reopen 0 or 50 ms later, settled on the new connection: 12 of 12. At 0 ms the old read's failure and its drop arrived after the new connect began, in 6 of 6.
+- At 80 ms the first write had its answer, after 52 to 58 ms, and the release cut the queued write 24 to 33 ms after it went out. Nothing was queued behind it, so the reopen sent nothing. The light stayed idle in 6 of 6. The bulb had applied the cut write in 3 of 6: `end()` loses the answer, not always the write. Over this run and an earlier one, the 4 writes cut 2 to 25 ms after they went out were lost, and the 5 cut 26 to 33 ms after were applied. That fits a write waiting for the next connection event, an inference that was not measured. The light counts a cut write as lost either way and shows the last report until the first read after the reopen.
+- An intent sent while the cut write was still in flight on the light, before its failure was read, reconnected at once from `enqueue` and reached the bulb: 6 of 6.
+- An intent sent 50 ms after the cut write's failure reconnected and reached the bulb in 5 of 6. In the sixth, the bulb answered the reconnect's write with ATT error 128, and its first read with 18 bytes that are not a state report (`01000000798490a1f6a9c9ce825ad95eac42`). The light switched to `.noReport` at the 5 s limit, as designed, and the next retry connected and read normally. None of the four other runs that day showed it.
+- A reopen 0, 10, 100 or 500 ms after the release took up the new connection and settled: 24 of 24.
+- A release during the first read, then a reopen 0 or 50 ms later, cut that read and settled on the new connection: 12 of 12.
 
-Each of the 30 cut writes failed within 1 ms of the release, before any other event.
+The link failed each of the 30 cut writes within 1 ms of the release's disconnect. Answered writes took a median of 59 ms (65 writes, 33 to 121 ms). After a 0 ms reopen, the store read the old connection's drop, and for a cut first read its failure, after the new connect began, in 6 of 6 each. That order comes from the probe's reopen running on the main actor before the store's event loop reads what the link had already queued, not from the bulb. It is still the order the token check exists for, produced by the real link.
 
 ## LightTarget (what the controls act on)
 
@@ -342,8 +343,8 @@ One LCA012 bulb exists. Everything that needs a second bulb is proven only on th
 - a late drop with an error, before or after the cut-off write fails
 - a new connection up before the old write fails
 - a late reply, rather than a failure, to a first read from an earlier connection
-- ready events and notifications buffered across a release and a quick reopen. Only the drop and the read failure arrived late on the bulb
-- a failed, malformed, or missing first report, including retry with a read still outstanding
+- ready events and notifications buffered across a release and a quick reopen. On the bulb, only the release's own drop and the cut read's failure were still unread when the reopen began
+- a failed or missing first report, and a retry with a read still outstanding. A malformed first report came up once, by chance (see the measurements)
 
 ## Scenes
 

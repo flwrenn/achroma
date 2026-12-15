@@ -140,8 +140,8 @@ public final class CoreBluetoothLink: NSObject, BulbLink {
             central?.cancelPeripheralConnection(session.peripheral)
         }
         // Whatever ended the session, the operation it cut off gets no answer. A write can still have reached the bulb:
-        // the LCA012 applied 3 of 6 writes cut about 25 ms in (docs/architecture.md). The reason travels with
-        // `.disconnected`.
+        // the LCA012 applied writes cut 26 ms or more after they went out, and lost those cut sooner
+        // (docs/architecture.md). The reason travels with `.disconnected`.
         session.pendingWrite?.resume(throwing: LinkError.unreachable)
         session.pendingRead?.resume(throwing: LinkError.unreachable)
         continuation.yield(.session(BulbID(id), token: session.token, .disconnected(error)))

@@ -83,7 +83,7 @@ public final class Light: Identifiable {
 
     /// Intents collected while a write is in flight, sent as one write when it finishes.
     private var pending: LightPatch?
-    /// The write the bulb has not acknowledged yet. Its values are not on the bulb, so nothing confirms them.
+    /// The write the bulb has not acknowledged yet. Its values may not be on the bulb, so nothing confirms them.
     private var inFlight: LightPatch?
     /// Requested values not yet confirmed by the bulb, laid over `reported` in `displayed`.
     private var target = LightPatch()
@@ -228,7 +228,8 @@ public final class Light: Identifiable {
 
     private func receive(_ state: LightState) {
         reported = state
-        // A value queued or unacknowledged has not reached the bulb, so a fade passing through it confirms nothing.
+        // A value queued has not reached the bulb and an unacknowledged one may not have, so a fade passing through it
+        // confirms nothing.
         let unsent = (pending?.movedFields ?? []).union(inFlight?.movedFields ?? [])
         for field in target.fields.subtracting(unsent) where target.isConfirmed(field, by: state) {
             target.clear(field)
