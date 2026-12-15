@@ -1,0 +1,546 @@
+   -0.000  event bluetooth pending(awaitingPermission: false)
+    0.041  event bluetooth on
+    0.048  connect -> token 1
+    0.819  event ready, token 1
+    0.819  read start
+    0.877  read ok 0101000201660302c701
+    0.879  == cut-off write keeps its queue, release 0 ms after the write starts
+    0.879  write start 020171
+    0.880  disconnect
+    0.880  write failed: unreachable
+    0.880  event drop, token 1: requested
+    6.888  connect -> token 2
+    7.717  event ready, token 2
+    7.717  write start 020174
+    7.718  read start
+    7.776  write ok
+    7.836  read ok 0101000201740302c701
+    7.842  disconnect
+    7.842  event drop, token 2: requested
+    7.847  connect -> token 3
+    8.827  event ready, token 3
+    8.827  read start
+    8.886  read ok 0101000201740302c701
+    8.887  RESULT PASS cut-off write keeps its queue, release 0 ms after the write starts: write cut: true, writes before reopen: ["failed"], stayed idle 6 s: true, bulb raw 116 (want 116)
+    8.887  == cut-off write keeps its queue, release 20 ms after the write starts
+    8.887  write start 020177
+    8.909  disconnect
+    8.909  write failed: unreachable
+    8.909  event drop, token 3: requested
+   14.917  connect -> token 4
+   15.757  event ready, token 4
+   15.758  write start 02017a
+   15.758  read start
+   15.816  write ok
+   15.876  read ok 01010002017a0302c701
+   15.876  disconnect
+   15.876  event drop, token 4: requested
+   15.883  connect -> token 5
+   16.925  event ready, token 5
+   16.926  read start
+   16.985  read ok 01010002017a0302c701
+   16.989  RESULT PASS cut-off write keeps its queue, release 20 ms after the write starts: write cut: true, writes before reopen: ["failed"], stayed idle 6 s: true, bulb raw 122 (want 122)
+   16.989  == cut-off write keeps its queue, release 80 ms after the write starts
+   16.989  write start 02017d
+   17.045  write ok
+   17.045  write start 020180
+   17.070  disconnect
+   17.070  write failed: unreachable
+   17.070  event drop, token 5: requested
+   23.082  connect -> token 6
+   23.886  event ready, token 6
+   23.886  read start
+   23.947  read ok 01010002017d0302c701
+   23.950  disconnect
+   23.950  event drop, token 6: requested
+   23.956  connect -> token 7
+   25.297  event ready, token 7
+   25.297  read start
+   25.356  read ok 01010002017d0302c701
+   25.359  RESULT FAIL cut-off write keeps its queue, release 80 ms after the write starts: write cut: true, writes before reopen: ["ok", "failed"], stayed idle 6 s: true, bulb raw 125 (want 128)
+   25.359  == intent 0 ms after the release that cuts a write reconnects
+   25.359  write start 020183
+   25.360  disconnect
+   25.360  intent sent
+   25.360  connect -> token 8
+   25.360  write failed: unreachable
+   25.360  event drop, token 7: requested
+   26.675  event ready, token 8
+   26.675  write start 020186
+   26.675  read start
+   26.735  write ok
+   26.796  read ok 0101000201860302c701
+   26.798  disconnect
+   26.798  event drop, token 8: requested
+   26.804  connect -> token 9
+   27.817  event ready, token 9
+   27.817  read start
+   27.876  read ok 0101000201860302c701
+   27.880  RESULT PASS intent 0 ms after the release that cuts a write reconnects: write cut: true, reconnected, bulb raw 134 (want 134)
+   27.880  == intent 50 ms after the release that cuts a write reconnects
+   27.880  write start 020189
+   27.880  disconnect
+   27.881  write failed: unreachable
+   27.881  event drop, token 9: requested
+   27.931  intent sent
+   27.931  connect -> token 10
+   28.926  event ready, token 10
+   28.926  write start 02018c
+   28.926  read start
+   28.985  write ok
+   29.046  read ok 01010002018c0302c701
+   29.048  disconnect
+   29.048  event drop, token 10: requested
+   29.054  connect -> token 11
+   30.037  event ready, token 11
+   30.037  read start
+   30.096  read ok 01010002018c0302c701
+   30.098  RESULT PASS intent 50 ms after the release that cuts a write reconnects: write cut: true, reconnected, bulb raw 140 (want 140)
+   30.098  == reopen 0 ms after the release
+   30.098  disconnect
+   30.098  reopen
+   30.098  connect -> token 12
+   30.098  event drop, token 11: requested
+   31.087  event ready, token 12
+   31.087  read start
+   31.149  read ok 01010002018c0302c701
+   33.154  write start 02016e
+   33.215  write ok
+   33.308  event notify, token 12: 01010002016e0302c701
+   33.311  RESULT PASS reopen 0 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+   33.311  == reopen 10 ms after the release
+   33.311  disconnect
+   33.312  event drop, token 12: requested
+   33.323  reopen
+   33.323  connect -> token 13
+   34.355  event ready, token 13
+   34.356  read start
+   34.417  read ok 01010002016e0302c701
+   36.429  write start 020171
+   36.485  write ok
+   36.518  event notify, token 13: 0101000201710302c701
+   36.521  RESULT PASS reopen 10 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+   36.521  == reopen 100 ms after the release
+   36.521  disconnect
+   36.521  event drop, token 13: requested
+   36.626  reopen
+   36.626  connect -> token 14
+   37.537  event ready, token 14
+   37.537  read start
+   37.597  read ok 0101000201710302c701
+   39.605  write start 020174
+   39.665  write ok
+   39.729  event notify, token 14: 0101000201740302c701
+   39.733  RESULT PASS reopen 100 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+   39.733  == reopen 500 ms after the release
+   39.733  disconnect
+   39.733  event drop, token 14: requested
+   40.233  reopen
+   40.233  connect -> token 15
+   41.045  event ready, token 15
+   41.045  read start
+   41.106  read ok 0101000201740302c701
+   43.114  write start 020177
+   43.175  write ok
+   43.328  event notify, token 15: 0101000201770302c701
+   43.330  RESULT PASS reopen 500 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+   43.330  == first read cut by a release, reopen 0 ms later
+   43.331  disconnect
+   43.331  event drop, token 15: requested
+   43.337  connect -> token 16
+   44.317  event ready, token 16
+   44.317  read start
+   44.317  disconnect
+   44.317  reopen
+   44.317  connect -> token 17
+   44.317  read failed: unreachable
+   44.317  event drop, token 16: requested
+   45.667  event ready, token 17
+   45.667  read start
+   45.727  read ok 0101000201770302c701
+   45.729  write start 02017a
+   45.785  write ok
+   46.178  event notify, token 17: 01010002017a0302c701
+   46.180  RESULT PASS first read cut by a release, reopen 0 ms later: connects +2, intent settled: true
+   46.180  == first read cut by a release, reopen 50 ms later
+   46.180  disconnect
+   46.180  event drop, token 17: requested
+   46.186  connect -> token 18
+   47.226  event ready, token 18
+   47.226  read start
+   47.226  disconnect
+   47.227  read failed: unreachable
+   47.227  event drop, token 18: requested
+   47.280  reopen
+   47.280  connect -> token 19
+   48.546  event ready, token 19
+   48.546  read start
+   48.606  read ok 01010002017a0302c701
+   48.608  write start 02017d
+   48.665  write ok
+   48.965  event notify, token 19: 01010002017d0302c701
+   48.969  RESULT PASS first read cut by a release, reopen 50 ms later: connects +2, intent settled: true
+   48.969  == cut-off write keeps its queue, release 0 ms after the write starts
+   48.969  write start 020180
+   48.970  disconnect
+   48.970  write failed: unreachable
+   48.970  event drop, token 19: requested
+   54.977  connect -> token 20
+   57.096  event ready, token 20
+   57.096  write start 020183
+   57.096  read start
+   57.187  write ok
+   57.247  read ok 0101000201830302c701
+   57.252  disconnect
+   57.253  event drop, token 20: requested
+   57.259  connect -> token 21
+   58.267  event ready, token 21
+   58.267  read start
+   58.327  read ok 0101000201830302c701
+   58.333  RESULT PASS cut-off write keeps its queue, release 0 ms after the write starts: write cut: true, writes before reopen: ["failed"], stayed idle 6 s: true, bulb raw 131 (want 131)
+   58.333  == cut-off write keeps its queue, release 20 ms after the write starts
+   58.334  write start 020186
+   58.355  disconnect
+   58.355  write failed: unreachable
+   58.355  event drop, token 21: requested
+   64.363  connect -> token 22
+   65.167  event ready, token 22
+   65.167  write start 020189
+   65.167  read start
+   65.227  write ok
+   65.286  read ok 0101000201890302c701
+   65.289  disconnect
+   65.289  event drop, token 22: requested
+   65.295  connect -> token 23
+   66.366  event ready, token 23
+   66.367  read start
+   66.427  read ok 0101000201890302c701
+   66.428  RESULT PASS cut-off write keeps its queue, release 20 ms after the write starts: write cut: true, writes before reopen: ["failed"], stayed idle 6 s: true, bulb raw 137 (want 137)
+   66.428  == cut-off write keeps its queue, release 80 ms after the write starts
+   66.428  write start 02018c
+   66.485  write ok
+   66.485  write start 02016e
+   66.510  disconnect
+   66.510  write failed: unreachable
+   66.510  event drop, token 23: requested
+   72.521  connect -> token 24
+   73.356  event ready, token 24
+   73.356  read start
+   73.447  read ok 01010002018c0302c701
+   73.453  disconnect
+   73.453  event drop, token 24: requested
+   73.459  connect -> token 25
+   74.826  event ready, token 25
+   74.826  read start
+   74.888  read ok 01010002018c0302c701
+   74.891  RESULT FAIL cut-off write keeps its queue, release 80 ms after the write starts: write cut: true, writes before reopen: ["ok", "failed"], stayed idle 6 s: true, bulb raw 140 (want 110)
+   74.891  == intent 0 ms after the release that cuts a write reconnects
+   74.891  write start 020171
+   74.892  disconnect
+   74.892  write failed: unreachable
+   74.892  event drop, token 25: requested
+   74.892  intent sent
+   74.892  connect -> token 26
+   75.997  event ready, token 26
+   75.997  write start 020174
+   75.997  read start
+   76.056  write ok
+   76.116  read ok 0101000201740302c701
+   76.121  disconnect
+   76.121  event drop, token 26: requested
+   76.127  connect -> token 27
+   77.167  event ready, token 27
+   77.167  read start
+   77.286  read ok 0101000201740302c701
+   77.286  RESULT PASS intent 0 ms after the release that cuts a write reconnects: write cut: true, reconnected, bulb raw 116 (want 116)
+   77.286  == intent 50 ms after the release that cuts a write reconnects
+   77.286  write start 020177
+   77.286  disconnect
+   77.286  write failed: unreachable
+   77.287  event drop, token 27: requested
+   77.338  intent sent
+   77.338  connect -> token 28
+   78.366  event ready, token 28
+   78.367  write start 02017a
+   78.367  read start
+   78.426  write ok
+   78.516  read ok 01010002017a0302c701
+   78.520  disconnect
+   78.520  event drop, token 28: requested
+   78.527  connect -> token 29
+   79.626  event ready, token 29
+   79.627  read start
+   79.688  read ok 01010002017a0302c701
+   79.694  RESULT PASS intent 50 ms after the release that cuts a write reconnects: write cut: true, reconnected, bulb raw 122 (want 122)
+   79.694  == reopen 0 ms after the release
+   79.694  disconnect
+   79.694  reopen
+   79.694  connect -> token 30
+   79.694  event drop, token 29: requested
+   80.676  event ready, token 30
+   80.676  read start
+   80.736  read ok 01010002017a0302c701
+   82.739  write start 02017d
+   82.776  write ok
+   83.048  event notify, token 30: 01010002017d0302c701
+   83.052  RESULT PASS reopen 0 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+   83.052  == reopen 10 ms after the release
+   83.052  disconnect
+   83.053  event drop, token 30: requested
+   83.064  reopen
+   83.065  connect -> token 31
+   83.826  event ready, token 31
+   83.826  read start
+   83.888  read ok 01010002017d0302c701
+   85.899  write start 020180
+   85.956  write ok
+   86.257  event notify, token 31: 0101000201800302c701
+   86.260  RESULT PASS reopen 10 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+   86.260  == reopen 100 ms after the release
+   86.260  disconnect
+   86.260  event drop, token 31: requested
+   86.363  reopen
+   86.363  connect -> token 32
+   87.277  event ready, token 32
+   87.277  read start
+   87.336  read ok 0101000201800302c701
+   89.346  write start 020183
+   89.407  write ok
+   89.468  event notify, token 32: 0101000201830302c701
+   89.474  RESULT PASS reopen 100 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+   89.474  == reopen 500 ms after the release
+   89.474  disconnect
+   89.475  event drop, token 32: requested
+   89.978  reopen
+   89.978  connect -> token 33
+   90.818  event ready, token 33
+   90.818  read start
+   90.877  read ok 0101000201830302c701
+   92.883  write start 020186
+   92.946  write ok
+   93.068  event notify, token 33: 0101000201860302c701
+   93.071  RESULT PASS reopen 500 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+   93.071  == first read cut by a release, reopen 0 ms later
+   93.071  disconnect
+   93.071  event drop, token 33: requested
+   93.077  connect -> token 34
+   94.416  event ready, token 34
+   94.416  read start
+   94.417  disconnect
+   94.417  reopen
+   94.417  connect -> token 35
+   94.417  read failed: unreachable
+   94.417  event drop, token 34: requested
+   95.527  event ready, token 35
+   95.527  read start
+   95.586  read ok 0101000201860302c701
+   95.588  write start 020189
+   95.646  write ok
+   95.888  event notify, token 35: 0101000201890302c701
+   95.893  RESULT PASS first read cut by a release, reopen 0 ms later: connects +2, intent settled: true
+   95.893  == first read cut by a release, reopen 50 ms later
+   95.893  disconnect
+   95.893  event drop, token 35: requested
+   95.898  connect -> token 36
+   97.206  event ready, token 36
+   97.206  read start
+   97.206  disconnect
+   97.206  read failed: unreachable
+   97.206  event drop, token 36: requested
+   97.260  reopen
+   97.260  connect -> token 37
+   98.196  event ready, token 37
+   98.196  read start
+   98.258  read ok 0101000201890302c701
+   98.263  write start 02018c
+   98.316  write ok
+   98.678  event notify, token 37: 01010002018c0302c701
+   98.680  RESULT PASS first read cut by a release, reopen 50 ms later: connects +2, intent settled: true
+   98.681  == cut-off write keeps its queue, release 0 ms after the write starts
+   98.681  write start 02016e
+   98.681  disconnect
+   98.681  write failed: unreachable
+   98.681  event drop, token 37: requested
+  104.689  connect -> token 38
+  105.576  event ready, token 38
+  105.576  write start 020171
+  105.576  read start
+  105.637  write ok
+  105.697  read ok 0101000201710302c701
+  105.701  disconnect
+  105.701  event drop, token 38: requested
+  105.707  connect -> token 39
+  106.746  event ready, token 39
+  106.746  read start
+  106.808  read ok 0101000201710302c701
+  106.811  RESULT PASS cut-off write keeps its queue, release 0 ms after the write starts: write cut: true, writes before reopen: ["failed"], stayed idle 6 s: true, bulb raw 113 (want 113)
+  106.811  == cut-off write keeps its queue, release 20 ms after the write starts
+  106.811  write start 020174
+  106.833  disconnect
+  106.833  write failed: unreachable
+  106.833  event drop, token 39: requested
+  112.839  connect -> token 40
+  113.735  event ready, token 40
+  113.736  write start 020177
+  113.736  read start
+  113.796  write ok
+  113.856  read ok 0101000201770302c701
+  113.859  disconnect
+  113.859  event drop, token 40: requested
+  113.865  connect -> token 41
+  114.906  event ready, token 41
+  114.906  read start
+  114.967  read ok 0101000201770302c701
+  114.972  RESULT PASS cut-off write keeps its queue, release 20 ms after the write starts: write cut: true, writes before reopen: ["failed"], stayed idle 6 s: true, bulb raw 119 (want 119)
+  114.972  == cut-off write keeps its queue, release 80 ms after the write starts
+  114.972  write start 02017a
+  115.026  write ok
+  115.027  write start 02017d
+  115.056  disconnect
+  115.056  write failed: unreachable
+  115.056  event drop, token 41: requested
+  121.064  connect -> token 42
+  121.926  event ready, token 42
+  121.926  read start
+  121.987  read ok 01010002017d0302c701
+  121.987  disconnect
+  121.988  event drop, token 42: requested
+  121.994  connect -> token 43
+  123.007  event ready, token 43
+  123.007  read start
+  123.069  read ok 01010002017d0302c701
+  123.074  RESULT PASS cut-off write keeps its queue, release 80 ms after the write starts: write cut: true, writes before reopen: ["ok", "failed"], stayed idle 6 s: true, bulb raw 125 (want 125)
+  123.074  == intent 0 ms after the release that cuts a write reconnects
+  123.074  write start 020180
+  123.075  disconnect
+  123.075  intent sent
+  123.075  connect -> token 44
+  123.075  write failed: unreachable
+  123.075  event drop, token 43: requested
+  124.056  event ready, token 44
+  124.056  write start 020183
+  124.056  read start
+  124.116  write ok
+  124.176  read ok 0101000201830302c701
+  124.180  disconnect
+  124.180  event drop, token 44: requested
+  124.185  connect -> token 45
+  125.199  event ready, token 45
+  125.199  read start
+  125.256  read ok 0101000201830302c701
+  125.262  RESULT PASS intent 0 ms after the release that cuts a write reconnects: write cut: true, reconnected, bulb raw 131 (want 131)
+  125.262  == intent 50 ms after the release that cuts a write reconnects
+  125.262  write start 020186
+  125.262  disconnect
+  125.262  write failed: unreachable
+  125.262  event drop, token 45: requested
+  125.316  intent sent
+  125.316  connect -> token 46
+  126.606  event ready, token 46
+  126.606  write start 020189
+  126.606  read start
+  126.667  write ok
+  126.726  read ok 0101000201890302c701
+  126.733  disconnect
+  126.733  event drop, token 46: requested
+  126.740  connect -> token 47
+  127.746  event ready, token 47
+  127.746  read start
+  127.809  read ok 0101000201890302c701
+  127.814  RESULT PASS intent 50 ms after the release that cuts a write reconnects: write cut: true, reconnected, bulb raw 137 (want 137)
+  127.814  == reopen 0 ms after the release
+  127.815  disconnect
+  127.815  reopen
+  127.815  connect -> token 48
+  127.815  event drop, token 47: requested
+  128.799  event ready, token 48
+  128.799  read start
+  128.857  read ok 0101000201890302c701
+  130.861  write start 02018c
+  130.896  write ok
+  131.168  event notify, token 48: 01010002018c0302c701
+  131.170  RESULT PASS reopen 0 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+  131.170  == reopen 10 ms after the release
+  131.170  disconnect
+  131.170  event drop, token 48: requested
+  131.182  reopen
+  131.182  connect -> token 49
+  132.187  event ready, token 49
+  132.187  read start
+  132.247  read ok 01010002018c0302c701
+  134.257  write start 02016e
+  134.316  write ok
+  134.378  event notify, token 49: 01010002016e0302c701
+  134.381  RESULT PASS reopen 10 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+  134.381  == reopen 100 ms after the release
+  134.381  disconnect
+  134.381  event drop, token 49: requested
+  134.481  reopen
+  134.482  connect -> token 50
+  135.426  event ready, token 50
+  135.426  read start
+  135.489  read ok 01010002016e0302c701
+  137.493  write start 020171
+  137.555  write ok
+  137.588  event notify, token 50: 0101000201710302c701
+  137.592  RESULT PASS reopen 100 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+  137.592  == reopen 500 ms after the release
+  137.592  disconnect
+  137.592  event drop, token 50: requested
+  138.096  reopen
+  138.097  connect -> token 51
+  138.966  event ready, token 51
+  138.966  read start
+  139.026  read ok 0101000201710302c701
+  141.034  write start 020174
+  141.096  write ok
+  141.218  event notify, token 51: 0101000201740302c701
+  141.220  RESULT PASS reopen 500 ms after the release: connects +1, stayed connected 2 s: true, intent settled: true
+  141.221  == first read cut by a release, reopen 0 ms later
+  141.221  disconnect
+  141.221  event drop, token 51: requested
+  141.227  connect -> token 52
+  142.236  event ready, token 52
+  142.236  read start
+  142.236  disconnect
+  142.237  reopen
+  142.237  connect -> token 53
+  142.237  read failed: unreachable
+  142.237  event drop, token 52: requested
+  143.559  event ready, token 53
+  143.560  read start
+  143.618  read ok 0101000201740302c701
+  143.621  write start 020177
+  143.675  write ok
+  144.007  event notify, token 53: 0101000201770302c701
+  144.010  RESULT PASS first read cut by a release, reopen 0 ms later: connects +2, intent settled: true
+  144.010  == first read cut by a release, reopen 50 ms later
+  144.010  disconnect
+  144.011  event drop, token 53: requested
+  144.016  connect -> token 54
+  144.996  event ready, token 54
+  144.997  read start
+  144.997  disconnect
+  144.997  read failed: unreachable
+  144.997  event drop, token 54: requested
+  145.051  reopen
+  145.051  connect -> token 55
+  146.347  event ready, token 55
+  146.349  read start
+  146.408  read ok 0101000201770302c701
+  146.413  write start 02017a
+  146.465  write ok
+  146.828  event notify, token 55: 01010002017a0302c701
+  146.834  RESULT PASS first read cut by a release, reopen 50 ms later: connects +2, intent settled: true
+  146.834  write start 020166
+  146.887  write ok
+  147.218  event notify, token 55: 0101000201660302c701
+  147.221  disconnect
+  147.221  event drop, token 55: requested
+  147.228  connect -> token 56
+  148.207  event ready, token 56
+  148.207  read start
+  148.269  read ok 0101000201660302c701
+  148.275  restored raw 102
+  148.275  disconnect
+  148.275  event drop, token 56: requested
