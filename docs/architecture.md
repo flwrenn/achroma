@@ -282,11 +282,21 @@ Memory: `UserDefaults` key `lights` holds the remembered bulbs and their names a
 
 Connection lifetime: every light stays connected while the window or the menu bar panel is visible. All of them disconnect 30 s after both are closed, so the phone's Hue app can reach them. Scanning stops at the same moment. The app calls `setInUse(false)` when both close and `setInUse(true)` when either opens. Each light then sits in `.idle`, and an intent or `setInUse(true)` reconnects it. Nothing checks on a released light in the background, so the phone's Hue app can reach the bulbs until Achroma opens again. For that reason the menu bar icon does not show whether a light is on (see App below).
 
-Stale link events around the release: a write the release cuts off leaves whatever was queued behind it for the app to send when it opens, instead of reconnecting for it. An intent that arrives while that write is still finishing reconnects at once, as any intent does. Each write carries the `connectToken` it went out under, so if the old write's failure comes after the new connection is up, it does not hold back the queue. On CoreBluetooth the failure should always come first, because `end()` fails the write during the release, but the fake link can deliver it later.
+Stale link events around the release: a write the release cuts off leaves whatever was queued behind it for the app to send when it opens, instead of reconnecting for it. An intent that arrives while that write is still finishing reconnects at once, as any intent does. Each write carries the `connectToken` it went out under, so if the old write's failure comes after the new connection is up, it does not hold back the queue. On CoreBluetooth the failure comes first, because `end()` fails the write during the release (measured below), but the fake link can deliver it later.
 
 The link gives each new connection attempt a token, including an attempt it refuses immediately. It returns that token to the light and includes it with every ready event, notification and drop. After a quick reopen the new connection can already be up while the old events wait in the stream. `LightStore` ignores events whose token differs from the light's `connectToken`. Only the new connection can start a read, decide a held toggle or cancel it. The store also checks `isReady` before accepting a ready event or notification, since the latest session can end before the store reads either one.
 
 A late disconnect with `.unreachable` or `.other` leaves a released light in `.idle`. Marking it unreachable would let the failed write reconnect the bulb to send queued changes. A pairing refusal still puts the light in `.needsPairing`.
+
+Measured on the LCA012 (software 1.164.2, read from its Device Information service) with `achroma-probe` on 2026-12-15, six rounds of each case:
+
+- A release 0 or 20 ms after a write went out cut that write. The light stayed idle with no connect for 6 s, and the intent queued behind it reached the bulb when the app reopened: 12 of 12.
+- At 80 ms the first write had its answer (a median of 59 ms over 68 answered writes, 35 to 91 ms), and the release cut the queued write about 25 ms after it went out. Nothing was queued behind it, so the reopen sent nothing. The light stayed idle in 6 of 6, and the bulb had applied the cut write in 3 of 6: `end()` loses the answer, not always the write. The light counts the write as lost either way and shows the last report until the first read after the reopen.
+- An intent sent 0 or 50 ms after that release reconnected at once and reached the bulb: 12 of 12.
+- A reopen 0, 10, 100 or 500 ms after the release took up the new connection and settled: 24 of 24. At 0 ms the old connection's drop arrived after the new connect began, in 6 of 6, and was ignored.
+- A release during the first read, then a reopen 0 or 50 ms later, settled on the new connection: 12 of 12. At 0 ms the old read's failure and its drop arrived after the new connect began, in 6 of 6.
+
+Each of the 30 cut writes failed within 1 ms of the release, before any other event.
 
 ## LightTarget (what the controls act on)
 
@@ -327,12 +337,12 @@ One LCA012 bulb exists. Everything that needs a second bulb is proven only on th
 - the order in which the lights of a group change
 - bulbs that are not color bulbs: every light is treated as a color light
 
-One bulb would be enough for these, but they are also proven only on the fake link, because their timing is hard to arrange by hand:
+`achroma-probe` ran the idle release races on the one bulb (see the measurements after the release rules). CoreBluetooth fails a cut-off read or write during the release and swallows its answer to a requested disconnect, so these orders never came up there and are proven only on the fake link:
 
-- a write the idle release cuts off, including a late drop with an error before or after the write fails
-- an intent sent while that write finishes, which reconnects, even when the new connection is up before the old write fails
-- ready events, notifications and drops buffered across an idle release and a quick reopen
-- a first read from an earlier connection arriving after a release and a reopen
+- a late drop with an error, before or after the cut-off write fails
+- a new connection up before the old write fails
+- a late reply, rather than a failure, to a first read from an earlier connection
+- ready events and notifications buffered across a release and a quick reopen. Only the drop and the read failure arrived late on the bulb
 - a failed, malformed, or missing first report, including retry with a read still outstanding
 
 ## Scenes
