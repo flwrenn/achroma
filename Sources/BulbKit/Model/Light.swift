@@ -293,8 +293,8 @@ public final class Light: Identifiable {
         if !startingUp { heldPowerToggle = false }
     }
 
-    /// The idle release. A light with a link up or on its way settles on idle at once, so a late drop or a write the
-    /// release cut off finds it released.
+    /// The idle release. A connecting, connected or silent light settles on idle at once, so a late drop or a write the
+    /// release cut off finds it released. One that needs pairing settles when its drop arrives.
     func release() {
         switch connection {
         case .connecting, .connected, .noReport: connection = .idle
