@@ -148,6 +148,8 @@ final class ManualSleeper {
 
     func isWaiting(for duration: Duration) -> Bool { waiting.contains { $0.duration == duration } }
 
+    func waitingCount(for duration: Duration) -> Int { waiting.count { $0.duration == duration } }
+
     /// Capture this group before another timer with the same delay starts later.
     func takeTimers(for duration: Duration) -> () -> Void {
         let due = waiting.filter { $0.duration == duration }
@@ -412,7 +414,8 @@ struct LightStoreTests {
         link.drop(bulb, .unreachable)
         await eventually { light.connection == .unreachable }
         let starts = link.scanStarts
-        await eventually { sleeper.isWaiting(for: LightStore.rescanDelay) }
+        // Only the rescan: a manual retry holds no wait.
+        await eventually { sleeper.waitingCount(for: LightStore.rescanDelay) == 1 }
         sleeper.fire(LightStore.rescanDelay)
         await eventually { link.scanStarts == starts + 1 }
         link.send(.discovered(bulb, name: "Lamp", rssi: -60))
@@ -428,7 +431,8 @@ struct LightStoreTests {
         }
         for light in store.lights { await link.failRetryOnSight(of: light) }
 
-        await eventually { sleeper.isWaiting(for: LightStore.rescanDelay) }
+        // One wait per bulb and the shared rescan.
+        await eventually { sleeper.waitingCount(for: LightStore.rescanDelay) == bulbCount + 1 }
         let starts = link.scanStarts
         sleeper.fire(LightStore.rescanDelay)
         await eventually { link.scanStarts > starts }

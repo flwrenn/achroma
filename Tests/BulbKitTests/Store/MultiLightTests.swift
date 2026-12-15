@@ -155,9 +155,12 @@ struct TwoLightsTests {
 
     @Test func aBulbSeenTooEarlyInAnotherBulbsScanGetsItsOwnChance() async {
         await link.failRetryOnSight(of: first)
+        // The shared rescan and the first bulb's own wait.
+        await eventually { sleeper.waitingCount(for: LightStore.rescanDelay) == 2 }
         let firstDelayEnds = sleeper.takeTimers(for: LightStore.rescanDelay)
         await link.failRetryOnSight(of: second)
-        await eventually { sleeper.isWaiting(for: LightStore.rescanDelay) }
+        // Only the second bulb's wait: the rescan is still pending.
+        await eventually { sleeper.waitingCount(for: LightStore.rescanDelay) == 1 }
         let secondDelayEnds = sleeper.takeTimers(for: LightStore.rescanDelay)
         let starts = link.scanStarts
 
