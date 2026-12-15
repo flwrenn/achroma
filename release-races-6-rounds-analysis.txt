@@ -1,0 +1,16 @@
+cut 0/20 ms              12/12 passed
+cut 80 ms                6/6 passed
+first read 0 ms          6/6 passed
+first read 50 ms         6/6 passed
+intent after failure     5/6 passed
+intent in flight         6/6 passed
+reopen 0 ms              6/6 passed
+reopen 10-500 ms         18/18 passed
+answered writes: 65, median 59 ms, range 33-121 ms
+80 ms case, first write answered in: 56, 58, 56, 52, 53, 55 ms
+80 ms case, queued write cut this many ms after it went out, and its fate: [(24, 'lost'), (24, 'lost'), (25, 'lost'), (32, 'reached'), (33, 'reached'), (26, 'reached')]
+80 ms case: cut write reached the bulb in 3 of 6
+cut writes: 30, each failed within 1 ms of the disconnect
+cut writes whose failure came after a new connect began: 6
+reopen 0 ms: old drop read after the new connect began in 6 of 6
+first read 0 ms: old read failure read after the new connect began in 6 of 6

@@ -1,0 +1,77 @@
+original brightness raw 102, lamp off
+-- round 1
+PASS  cut-off write keeps its queue, release 0 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 116 (want [116])
+PASS  cut-off write keeps its queue, release 20 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 122 (want [122])
+PASS  cut-off write keeps its queue, release 80 ms after the write starts  writes before reopen: [ok, cut], stayed idle 6 s: true, bulb raw 125 (want [125, 128]), cut write lost
+PASS  intent while the cut write is still in flight reconnects  first write cut, in flight at intent: true, reconnected, bulb raw 134 (want 134)
+PASS  intent 50 ms after the cut write failed reconnects  first write cut, in flight at intent: false, reconnected, bulb raw 140 (want 140)
+PASS  reopen 0 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 10 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 100 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 500 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  first read cut by a release, reopen 0 ms later  first read cut, connects +2, intent settled: true
+PASS  first read cut by a release, reopen 50 ms later  first read cut, connects +2, intent settled: true
+-- round 2
+PASS  cut-off write keeps its queue, release 0 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 131 (want [131])
+PASS  cut-off write keeps its queue, release 20 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 137 (want [137])
+PASS  cut-off write keeps its queue, release 80 ms after the write starts  writes before reopen: [ok, cut], stayed idle 6 s: true, bulb raw 140 (want [110, 140]), cut write lost
+PASS  intent while the cut write is still in flight reconnects  first write cut, in flight at intent: true, reconnected, bulb raw 116 (want 116)
+PASS  intent 50 ms after the cut write failed reconnects  first write cut, in flight at intent: false, reconnected, bulb raw 122 (want 122)
+PASS  reopen 0 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 10 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 100 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 500 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  first read cut by a release, reopen 0 ms later  first read cut, connects +2, intent settled: true
+PASS  first read cut by a release, reopen 50 ms later  first read cut, connects +2, intent settled: true
+-- round 3
+PASS  cut-off write keeps its queue, release 0 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 113 (want [113])
+PASS  cut-off write keeps its queue, release 20 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 119 (want [119])
+PASS  cut-off write keeps its queue, release 80 ms after the write starts  writes before reopen: [ok, cut], stayed idle 6 s: true, bulb raw 122 (want [122, 125]), cut write lost
+PASS  intent while the cut write is still in flight reconnects  first write cut, in flight at intent: true, reconnected, bulb raw 131 (want 131)
+PASS  intent 50 ms after the cut write failed reconnects  first write cut, in flight at intent: false, reconnected, bulb raw 137 (want 137)
+PASS  reopen 0 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 10 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 100 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 500 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  first read cut by a release, reopen 0 ms later  first read cut, connects +2, intent settled: true
+PASS  first read cut by a release, reopen 50 ms later  first read cut, connects +2, intent settled: true
+-- round 4
+PASS  cut-off write keeps its queue, release 0 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 128 (want [128])
+PASS  cut-off write keeps its queue, release 20 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 134 (want [134])
+PASS  cut-off write keeps its queue, release 80 ms after the write starts  writes before reopen: [ok, cut], stayed idle 6 s: true, bulb raw 140 (want [137, 140]), cut write reached the bulb
+PASS  intent while the cut write is still in flight reconnects  first write cut, in flight at intent: true, reconnected, bulb raw 113 (want 113)
+PASS  intent 50 ms after the cut write failed reconnects  first write cut, in flight at intent: false, reconnected, bulb raw 119 (want 119)
+PASS  reopen 0 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 10 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 100 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 500 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  first read cut by a release, reopen 0 ms later  first read cut, connects +2, intent settled: true
+PASS  first read cut by a release, reopen 50 ms later  first read cut, connects +2, intent settled: true
+-- round 5
+PASS  cut-off write keeps its queue, release 0 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 110 (want [110])
+PASS  cut-off write keeps its queue, release 20 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 116 (want [116])
+PASS  cut-off write keeps its queue, release 80 ms after the write starts  writes before reopen: [ok, cut], stayed idle 6 s: true, bulb raw 122 (want [119, 122]), cut write reached the bulb
+PASS  intent while the cut write is still in flight reconnects  first write cut, in flight at intent: true, reconnected, bulb raw 128 (want 128)
+FAIL  intent 50 ms after the cut write failed reconnects  no reconnect: noReport, writes [cut, failed]
+PASS  reopen 0 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 10 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 100 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 500 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  first read cut by a release, reopen 0 ms later  first read cut, connects +2, intent settled: true
+PASS  first read cut by a release, reopen 50 ms later  first read cut, connects +2, intent settled: true
+-- round 6
+PASS  cut-off write keeps its queue, release 0 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 125 (want [125])
+PASS  cut-off write keeps its queue, release 20 ms after the write starts  writes before reopen: [cut], stayed idle 6 s: true, bulb raw 131 (want [131])
+PASS  cut-off write keeps its queue, release 80 ms after the write starts  writes before reopen: [ok, cut], stayed idle 6 s: true, bulb raw 137 (want [134, 137]), cut write reached the bulb
+PASS  intent while the cut write is still in flight reconnects  first write cut, in flight at intent: true, reconnected, bulb raw 110 (want 110)
+PASS  intent 50 ms after the cut write failed reconnects  first write cut, in flight at intent: false, reconnected, bulb raw 116 (want 116)
+PASS  reopen 0 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 10 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 100 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  reopen 500 ms after the release  connects +1, stayed connected 2 s: true, intent settled: true
+PASS  first read cut by a release, reopen 0 ms later  first read cut, connects +2, intent settled: true
+PASS  first read cut by a release, reopen 50 ms later  first read cut, connects +2, intent settled: true
+65/66 passed; brightness restored to raw 102: true
+probe exit 1
+
+[exited with code 0]
