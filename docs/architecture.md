@@ -32,6 +32,7 @@ Sources/AchromaUI/            library: SwiftUI app, window, menu bar panel, and 
   Theme.swift                 design tokens
 Sources/Achroma/              executable: the @main entry, which starts AchromaUI
 Sources/achroma-cli/          executable: drives a real bulb through LightStore, for testing without the UI
+Sources/achroma-probe/        executable: runs the idle release races against a real bulb, timed by hooks on the link
 Tests/BulbKitTests/           codec tests on captured bytes, light and store tests on a fake link
 Tests/AchromaUITests/         bouquet layout, sidebar, presentation, launch modes, and the temperature disc's geometry
 scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app, ad-hoc codesign
@@ -40,6 +41,8 @@ scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app
 `bundle.sh` writes an `Info.plist` with `NSBluetoothAlwaysUsageDescription` and `LSUIElement` unset, so the app has a Dock icon and a window. macOS refuses Bluetooth to an unbundled binary that lacks this key, so the app is always run from the bundle.
 
 `achroma-cli` has no `Info.plist`. Run from a terminal, macOS attributes its Bluetooth use to the terminal app, which already holds the permission. Usage: `achroma-cli [--id <uuid>] scan | status | on | off | brightness <1-100> | white <kelvin> | color <x> <y> | effect <name> [speed] | effect stop`.
+
+`achroma-probe <uuid> [rounds] [transcript-file]` runs the same way. It wraps `CoreBluetoothLink` in a link that records every event and fires the idle release or a reopen when a write or read starts or a disconnect goes out. Quit Achroma first, or it can hold the bulb. The probe writes only brightness and puts it back.
 
 ## Shapes considered
 

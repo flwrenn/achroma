@@ -22,6 +22,7 @@ Run `scripts/setup.sh` once per clone. It turns on the git hooks in `.githooks/`
 | `dist/Achroma.app/Contents/MacOS/Achroma --simulate [n]` | the real interface on `n` simulated bulbs (default 3), with its own settings |
 | `dist/Achroma.app/Contents/MacOS/Achroma --snapshot <dir>` | renders the window and the panel to PNG files offscreen |
 | `swift run achroma-cli scan` | lists bulbs advertising the Hue service for five seconds |
+| `swift run achroma-probe <uuid>` | runs the idle release races against that bulb, with Achroma quit |
 
 Run the app from a bundle. macOS gives Bluetooth only to a bundle whose `Info.plist` says why, so `swift run Achroma` cannot reach a bulb.
 
@@ -42,6 +43,7 @@ Sources/AchromaUI/      the app's views and the presentation they draw from
   Theme.swift           shared colors, layout dimensions, and animation timing
 Sources/Achroma/        the @main entry point only
 Sources/achroma-cli/    the terminal client
+Sources/achroma-probe/  the idle release races, run against a real bulb
 Tests/                  mirrors Sources/, one test target per library
 ```
 
