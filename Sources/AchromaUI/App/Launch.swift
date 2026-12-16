@@ -85,12 +85,14 @@ enum Simulation {
     }
 
     /// A store that remembers `count` simulated lights, with the first one selected.
-    static func store(lights count: Int, defaults: UserDefaults?, connectDelay: Duration = .milliseconds(400))
-        -> LightStore
-    {
+    static func store(
+        lights count: Int, defaults: UserDefaults?, connectDelay: Duration = .milliseconds(400),
+        idleDisconnectDelay: Duration = LightStore.defaultIdleDisconnectDelay
+    ) -> LightStore {
         let lights = lights(count)
         let store = LightStore(
-            link: SimulatedLink(bulbs: lights + nearby, connectDelay: connectDelay), defaults: defaults)
+            link: SimulatedLink(bulbs: lights + nearby, connectDelay: connectDelay), defaults: defaults,
+            idleDisconnectDelay: idleDisconnectDelay)
         for bulb in lights { store.add(bulb.id) }
         if let first = lights.first { store.select(.light(first.id)) }
         return store
