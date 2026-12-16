@@ -180,6 +180,18 @@ struct LightPresentationTests {
         #expect(!light(.connected, displayed: state).isTentative)
     }
 
+    /// Reopening the panel after the idle release: the phone may have switched the lamp since, so the state from
+    /// before the release must not be drawn, lit or dark, until the bulb reports.
+    @Test(arguments: [Connection.connecting, .connected, .idle, .noReport])
+    func aReopenedLightDrawsNoStateUntilItReports(_ connection: Connection) {
+        let reopened = Presentation(
+            bluetooth: .on,
+            target: .init(
+                id: .light(BulbID(UUID())),
+                members: [.init(name: "Desk lamp", connection: connection, isUnconfirmed: true)], displayed: state))
+        #expect(reopened.controlled == nil, "drew the state from before the release as the bulb's")
+    }
+
     @Test func voiceOverHearsThatAGreyedOutStateIsNotConfirmed() {
         #expect(Describe.value("On", unconfirmed: true) == "On, not yet confirmed")
         #expect(Describe.value("On", unconfirmed: false) == "On")
