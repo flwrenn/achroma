@@ -26,11 +26,11 @@ Run the app from a bundle, either `~/Applications/Achroma.app` or `dist/Achroma.
 
 Closing Achroma's last window removes it from the app switcher. The menu bar item stays available. Its icon looks the same whether the lights are on or off. Choose **Open Achroma** in its panel to bring the window back. About 30 seconds after both the main window and panel are closed, Achroma lets go of every bulb so the phone's Hue app can reach them. Opening either one reconnects. While one is open, a lamp that was switched off at the wall or went out of range reconnects by itself once it is back. Once it has let go, Achroma does not check on the bulbs in the background. It connects again when you open the panel or the window.
 
-After reopening, each light's controls stay greyed out until the bulb reports again, usually about a second. If you press a single light's power switch during that time, Achroma waits for the bulb's current state before switching it. If the bulb connects but sends no usable state within five seconds, Achroma cancels the press and shows **No response**. Choose **Try again** to reconnect.
+After reopening, each light shows no state until its bulb reports again, usually about a second, because the phone may have changed the light in the meantime. Its orb is a turning ring and its other controls are empty. They do nothing until the bulb reports. If the bulb connects but sends no usable state within five seconds, the ring stops turning and Achroma shows **No response**. Choose **Try again** to reconnect.
 
 If you press a light's power button as Achroma reconnects, a delayed update from the previous connection cannot change or cancel that press.
 
-As each bulb reports, its controls fade back into color. A hidden window or panel skips the fade and updates immediately.
+As each bulb reports, its state comes in from the orb down, in about half a second. With **Reduce motion** on, the ring stays still and the state fades in. A hidden window or panel skips this and updates immediately.
 
 To start Achroma when you log in, turn on **Open at login** in Settings (Cmd+,). Started that way, Achroma sits in the menu bar without opening its window. It does not connect to any bulb until you open the panel or the window. Opening Achroma again from Finder or a launcher brings the window up.
 
