@@ -21,7 +21,39 @@ enum Theme {
     static let lightsSidebarWidth: CGFloat = 190
     static let mainMinWidth: CGFloat = 400
     static let easeDuration = 0.38
-    static let ease = Animation.timingCurve(0.3, 0.7, 0.2, 1, duration: easeDuration)
+    static let ease = ease(duration: easeDuration)
+
+    static func ease(duration: Double) -> Animation { .timingCurve(0.3, 0.7, 0.2, 1, duration: duration) }
+}
+
+/// The cascade that draws a light's state once its bulb reports: the orb first, then down the controls, about half a
+/// second in all. Each part is inserted with the reported state, so the reveal never passes through the old one.
+enum Reveal {
+    case orb, glow, power, brightness, value, detail
+
+    /// One turn of the ring while the report is on its way.
+    static let spinPeriod = 0.9
+
+    /// From blank to drawn. `nil` going blank, which is instant, and a plain fade under Reduce Motion.
+    func animation(to readout: Readout, reduceMotion: Bool) -> Animation? {
+        guard readout == .known else { return nil }
+        guard !reduceMotion else { return .easeOut(duration: 0.15) }
+        let (delay, duration): (Double, Double) =
+            switch self {
+            case .orb: (0, Theme.easeDuration)
+            case .glow: (0.05, 0.6)
+            case .power: (0.06, Theme.easeDuration)
+            case .brightness: (0.1, 0.45)
+            case .value: (0.1, Theme.easeDuration)
+            case .detail: (0.16, Theme.easeDuration)
+            }
+        return Theme.ease(duration: duration).delay(delay)
+    }
+
+    /// Fades a part in from `scale` of its size, around `anchor`. Reduce Motion only fades it.
+    static func grow(from scale: CGFloat, anchor: UnitPoint = .center, reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: scale, anchor: anchor))
+    }
 }
 
 extension Color {

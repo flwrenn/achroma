@@ -10,7 +10,8 @@ struct ColorWheel: View {
     var showsKnob = true
     let onChange: (HueSaturation) -> Void
     @State private var dragging: HueSaturation?
-    @Environment(\.showsUnconfirmedState) private var unconfirmed
+    @Environment(\.readout) private var readout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let shown = dragging ?? point
@@ -18,21 +19,34 @@ struct ColorWheel: View {
             let side = min(proxy.size.width, proxy.size.height)
             let radius = side / 2
             let angle = shown.hue * .pi / 180
+            let knob = CGPoint(
+                x: radius * (1 + shown.saturation * sin(angle)), y: radius * (1 - shown.saturation * cos(angle)))
             ZStack {
-                Circle().fill(
-                    AngularGradient(
-                        colors: Strips.hueStops, center: .center, startAngle: .degrees(-90), endAngle: .degrees(270)))
-                Circle().fill(
-                    RadialGradient(
-                        colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: radius))
+                if readout == .known {
+                    ZStack {
+                        Circle().fill(
+                            AngularGradient(
+                                colors: Strips.hueStops, center: .center, startAngle: .degrees(-90),
+                                endAngle: .degrees(270)))
+                        Circle().fill(
+                            RadialGradient(
+                                colors: [.white, .white.opacity(0)], center: .center, startRadius: 0, endRadius: radius)
+                        )
+                    }
+                    .transition(.opacity)
+                } else {
+                    Circle().fill(Theme.track).transition(.opacity)
+                }
                 Circle().strokeBorder(.white.opacity(0.08), lineWidth: 1)
-                PickerKnob(color: Color(shown.rgb))
-                    .position(
-                        x: radius * (1 + shown.saturation * sin(angle)), y: radius * (1 - shown.saturation * cos(angle))
-                    )
-                    .opacity(showsKnob || dragging != nil ? 1 : 0)
+                if readout == .known {
+                    PickerKnob(color: Color(shown.rgb))
+                        .position(knob)
+                        .opacity(showsKnob || dragging != nil ? 1 : 0)
+                        .transition(PickerKnob.reveal(at: knob, side: side, reduceMotion: reduceMotion))
+                }
             }
             .frame(width: side, height: side)
+            .animation(Reveal.detail.animation(to: readout, reduceMotion: reduceMotion), value: readout)
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -63,8 +77,7 @@ struct ColorWheel: View {
         .accessibilityElement()
         .accessibilityLabel("Color")
         .accessibilityValue(
-            Describe.value(
-                "\(Describe.name(shown)), saturation \(Int(shown.saturation * 100))%", unconfirmed: unconfirmed))
+            Describe.value("\(Describe.name(shown)), saturation \(Int(shown.saturation * 100))%", readout))
     }
 }
 
@@ -78,6 +91,12 @@ private struct PickerKnob: View {
             .overlay(Circle().strokeBorder(Theme.text, lineWidth: 3))
             .frame(width: 26, height: 26)
             .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
+    }
+
+    /// Grows in where it sits on a picker `side` points across.
+    static func reveal(at point: CGPoint, side: CGFloat, reduceMotion: Bool) -> AnyTransition {
+        let anchor = side > 0 ? UnitPoint(x: point.x / side, y: point.y / side) : .center
+        return Reveal.grow(from: 0.5, anchor: anchor, reduceMotion: reduceMotion)
     }
 }
 
@@ -133,7 +152,8 @@ struct TemperatureDisc: View {
     @Binding var lateral: Double
     let onChange: (LightColor) -> Void
     @State private var dragging: CGPoint?
-    @Environment(\.showsUnconfirmedState) private var unconfirmed
+    @Environment(\.readout) private var readout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The share of the diameter each pole band takes.
     static let poleBand = 0.07
@@ -154,13 +174,21 @@ struct TemperatureDisc: View {
             let geometry = TemperatureDiscGeometry(radius: side / 2, poleInset: side * Self.poleBand)
             let knob = dragging ?? geometry.point(fraction: Strips.kelvinFraction(state), lateral: lateral)
             ZStack {
-                Circle().fill(Self.fill)
+                if readout == .known {
+                    Circle().fill(Self.fill).transition(.opacity)
+                } else {
+                    Circle().fill(Theme.track).transition(.opacity)
+                }
                 Circle().strokeBorder(.white.opacity(0.08), lineWidth: 1)
-                PickerKnob(color: Color(ColorMath.rgb(kelvin: Strips.kelvin(at: geometry.fraction(at: knob)))))
-                    .position(knob)
-                    .opacity(state.effect == nil || dragging != nil ? 1 : 0)
+                if readout == .known {
+                    PickerKnob(color: Color(ColorMath.rgb(kelvin: Strips.kelvin(at: geometry.fraction(at: knob)))))
+                        .position(knob)
+                        .opacity(state.effect == nil || dragging != nil ? 1 : 0)
+                        .transition(PickerKnob.reveal(at: knob, side: side, reduceMotion: reduceMotion))
+                }
             }
             .frame(width: side, height: side)
+            .animation(Reveal.detail.animation(to: readout, reduceMotion: reduceMotion), value: readout)
             .contentShape(Circle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -180,7 +208,7 @@ struct TemperatureDisc: View {
         .onKeyPress(keys: [.downArrow, .leftArrow]) { _ in step(-0.02) }
         .accessibilityElement()
         .accessibilityLabel("Color temperature")
-        .accessibilityValue(Describe.value(Describe.color(state.color), unconfirmed: unconfirmed))
+        .accessibilityValue(Describe.value(Describe.color(state.color), readout))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: _ = step(0.05)

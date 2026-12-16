@@ -54,16 +54,23 @@ struct LightRowStatusTests {
     @Test func aConnectedLightShowsItsBrightnessOrThatItIsOff() {
         var off = on
         off.isOn = false
-        #expect(Presentation.rowStatus(.connected, on) == "49%")
-        #expect(Presentation.rowStatus(.connected, off) == "Off")
-        #expect(Presentation.rowStatus(.idle, on) == "49%", "a light released for the phone lost its last state")
+        #expect(Presentation.rowStatus(.connected, on, .known) == "49%")
+        #expect(Presentation.rowStatus(.connected, off, .known) == "Off")
+    }
+
+    @Test func aLightNotYetReportedOnThisConnectionShowsNoStateUntilItDoes() {
+        #expect(Presentation.rowStatus(.idle, on, .reading) == "Connecting", "drew the state from before the release")
+        #expect(Presentation.rowStatus(.connected, on, .reading) == "Connecting")
+        #expect(Presentation.rowStatus(.noReport, on, .unanswered) == "No response")
+        #expect(Presentation.allRowStatus(on: 2, .known) == "2 on")
+        #expect(Presentation.allRowStatus(on: 2, .reading) == "Connecting", "counted lamps from before the release")
     }
 
     @Test func aLightThatCannotBeControlledSaysWhy() {
-        #expect(Presentation.rowStatus(.connecting, on) == "Connecting")
-        #expect(Presentation.rowStatus(.connected, nil) == "Connecting")
-        #expect(Presentation.rowStatus(.unreachable, on) == "Can't reach")
-        #expect(Presentation.rowStatus(.needsPairing, nil) == "Not paired")
-        #expect(Presentation.rowStatus(.waitingForBluetooth, on) == "")
+        #expect(Presentation.rowStatus(.connecting, on, .known) == "Connecting")
+        #expect(Presentation.rowStatus(.connected, nil, .known) == "Connecting")
+        #expect(Presentation.rowStatus(.unreachable, on, .known) == "Can't reach")
+        #expect(Presentation.rowStatus(.needsPairing, nil, .known) == "Not paired")
+        #expect(Presentation.rowStatus(.waitingForBluetooth, on, .known) == "")
     }
 }

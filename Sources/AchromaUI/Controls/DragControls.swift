@@ -12,7 +12,7 @@ struct DragTrack<Content: View>: View {
     let valueText: String
     let onChange: (Double) -> Void
     @ViewBuilder let content: (_ width: CGFloat) -> Content
-    @Environment(\.showsUnconfirmedState) private var unconfirmed
+    @Environment(\.readout) private var readout
 
     var body: some View {
         GeometryReader { proxy in
@@ -31,7 +31,7 @@ struct DragTrack<Content: View>: View {
         .onKeyPress(.rightArrow) { step(0.02) }
         .accessibilityElement()
         .accessibilityLabel(label)
-        .accessibilityValue(Describe.value(valueText, unconfirmed: unconfirmed))
+        .accessibilityValue(Describe.value(valueText, readout))
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: _ = step(0.05)
@@ -53,29 +53,55 @@ struct BrightnessPill: View {
     let look: LightLook
     let height: CGFloat
     let onChange: (Brightness) -> Void
+    @Environment(\.readout) private var readout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // The track spans the bulb's raw range, so every step left dims and every step right brightens.
         let lowest = Double(Brightness.range.lowerBound), span = Double(Brightness.range.upperBound) - lowest
         let fraction = (Double(brightness.raw) - lowest) / span
+        let known = readout == .known
         DragTrack(
             fraction: fraction, inset: 0, label: "Brightness", valueText: Describe.percent(brightness),
             onChange: { onChange(Brightness(clamping: Int((lowest + span * $0).rounded()))) }
         ) { width in
             let cap = height / 2
             let fill = cap + fraction * (width - cap)
+            let knob = max(fill - cap * 0.62 - 3, cap * 0.38)
             ZStack(alignment: .leading) {
                 Theme.track
-                Rectangle().fill(look.fillStyle).frame(width: fill)
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(Theme.base.opacity(0.4))
-                    .frame(width: 6, height: height * 0.44)
-                    .offset(x: max(fill - cap * 0.62 - 3, cap * 0.38))
+                if known {
+                    // Fills from empty to the level, with the knob riding the edge.
+                    Rectangle().fill(look.fillStyle).frame(width: fill)
+                        .transition(reduceMotion ? .opacity : .unroll)
+                    RoundedRectangle(cornerRadius: 3)
+                        .fill(Theme.base.opacity(0.4))
+                        .frame(width: 6, height: height * 0.44)
+                        .offset(x: knob)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: cap * 0.38 - knob)))
+                }
             }
             .clipShape(Capsule())
+            .animation(Reveal.brightness.animation(to: readout, reduceMotion: reduceMotion), value: readout)
         }
         .frame(height: height)
-        .shadow(color: look.color.opacity(look.isOn ? 0.25 : 0), radius: height * 0.34 * look.glow)
+        .shadow(color: known ? look.color.opacity(look.isOn ? 0.25 : 0) : .clear, radius: height * 0.34 * look.glow)
+        .animation(Reveal.brightness.animation(to: readout, reduceMotion: reduceMotion), value: readout)
+    }
+}
+
+private struct Unroll: ViewModifier {
+    let progress: CGFloat
+
+    func body(content: Content) -> some View {
+        content.mask(alignment: .leading) { Rectangle().scaleEffect(x: progress, anchor: .leading) }
+    }
+}
+
+extension AnyTransition {
+    /// Uncovers the view from its leading edge.
+    fileprivate static var unroll: AnyTransition {
+        .modifier(active: Unroll(progress: 0), identity: Unroll(progress: 1))
     }
 }
 
@@ -93,26 +119,39 @@ struct GradientStrip: View {
     let label: String
     let valueText: String
     let onChange: (Double) -> Void
+    @Environment(\.readout) private var readout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let inset = max(height, thumbSize) / 2
         DragTrack(fraction: fraction, inset: inset, label: label, valueText: valueText, onChange: onChange) { width in
+            let center = inset + fraction * (width - 2 * inset)
             ZStack(alignment: .leading) {
-                Capsule().fill(fill).frame(height: height)
-                Group {
-                    switch thumb {
-                    case .ring:
-                        Circle().strokeBorder(Theme.text, lineWidth: thumbSize > 20 ? 3 : 2.5)
-                    case .solid:
-                        Circle().fill(Theme.text)
+                if readout == .known {
+                    Capsule().fill(fill).frame(height: height).transition(.opacity)
+                    Group {
+                        switch thumb {
+                        case .ring:
+                            Circle().strokeBorder(Theme.text, lineWidth: thumbSize > 20 ? 3 : 2.5)
+                        case .solid:
+                            Circle().fill(Theme.text)
+                        }
                     }
+                    .frame(width: thumbSize, height: thumbSize)
+                    .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+                    .opacity(showsThumb ? 1 : 0)
+                    .offset(x: center - thumbSize / 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(
+                        Reveal.grow(
+                            from: 0.5, anchor: UnitPoint(x: width > 0 ? center / width : 0, y: 0.5),
+                            reduceMotion: reduceMotion))
+                } else {
+                    Capsule().fill(Theme.track).frame(height: height).transition(.opacity)
                 }
-                .frame(width: thumbSize, height: thumbSize)
-                .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
-                .opacity(showsThumb ? 1 : 0)
-                .offset(x: inset - thumbSize / 2 + fraction * (width - 2 * inset))
             }
             .frame(maxHeight: .infinity)
+            .animation(Reveal.detail.animation(to: readout, reduceMotion: reduceMotion), value: readout)
         }
         .frame(height: max(height, thumbSize))
     }

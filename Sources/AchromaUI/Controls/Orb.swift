@@ -44,12 +44,12 @@ extension View {
         anchorPreference(key: OrbCenterKey.self, value: .center) { isCenter ? $0 : nil }
     }
 
-    /// Lays the soft radial glow of the light behind the view, centered on the orb.
-    func glow(_ look: LightLook, spread: GlowSpread) -> some View {
+    /// Lays the soft radial glow of the light behind the view, centered on the orb. None until the state is known.
+    func glow(_ look: LightLook, _ readout: Readout, spread: GlowSpread) -> some View {
         backgroundPreferenceValue(OrbCenterKey.self) { anchor in
             GeometryReader { proxy in
                 if let anchor {
-                    GlowLayer(look: look, spread: spread).position(proxy[anchor])
+                    GlowLayer(look: look, readout: readout, spread: spread).position(proxy[anchor])
                 }
             }
             .allowsHitTesting(false)
@@ -62,9 +62,23 @@ enum GlowSpread { case window, panel }
 
 private struct GlowLayer: View {
     let look: LightLook
+    let readout: Readout
     let spread: GlowSpread
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        ZStack {
+            if readout == .known {
+                gradients
+                    .opacity(look.glow)
+                    .animation(.easeOut(duration: 0.5), value: look.glow)
+                    .transition(Reveal.grow(from: 0.6, reduceMotion: reduceMotion))
+            }
+        }
+        .animation(Reveal.glow.animation(to: readout, reduceMotion: reduceMotion), value: readout)
+    }
+
+    @ViewBuilder private var gradients: some View {
         let c = look.color
         ZStack {
             switch spread {
@@ -85,8 +99,6 @@ private struct GlowLayer: View {
                 .frame(width: 520, height: 340)
             }
         }
-        .opacity(look.glow)
-        .animation(.easeOut(duration: 0.5), value: look.glow)
     }
 }
 
@@ -97,7 +109,7 @@ struct Orb: View {
     let size: CGFloat
     let name: String
     let action: () -> Void
-    @Environment(\.showsUnconfirmedState) private var unconfirmed
+    @Environment(\.readout) private var readout
 
     var body: some View {
         Button(action: action) {
@@ -105,17 +117,24 @@ struct Orb: View {
         }
         .buttonStyle(OrbPressStyle())
         .reportsOrbCenter()
-        .accessibilityLabel(Describe.powerAction(name, isOn: look.isOn, unconfirmed: unconfirmed))
+        .accessibilityLabel(Describe.powerAction(name, isOn: look.isOn, readout))
+        .accessibilityValue(Describe.value("", readout))
     }
 }
 
+/// A light as an orb, or a ring while its state is not known.
 struct OrbFace: View {
     let look: LightLook
     let size: CGFloat
     /// The wide outer bloom. Small orbs go without it so it does not wash over their neighbors.
     var halo = true
+    @Environment(\.readout) private var readout
 
     var body: some View {
+        face.readoutFace(readout, size: size)
+    }
+
+    @ViewBuilder private var face: some View {
         let c = look.color
         // Sized in fractions of the orb, so the shading follows the orb while its size animates.
         let lit = EllipticalGradient(
@@ -143,6 +162,58 @@ struct OrbFace: View {
         .shadow(color: c.opacity(look.isOn ? 0.6 : 0), radius: size * 0.27 * look.glow)
         .shadow(color: c.opacity(look.isOn && halo ? 0.3 : 0), radius: size * 0.64 * look.glow)
         .animation(.easeOut(duration: 0.5), value: look.isOn)
+    }
+}
+
+extension View {
+    /// Shows this face of a light once its state is known, and a ring of `size` until then, so the state from before
+    /// this connection is never drawn, lit or dark. The face is inserted with the reported state when it lands.
+    func readoutFace(_ readout: Readout, size: CGFloat) -> some View {
+        modifier(ReadoutFace(readout: readout, size: size))
+    }
+}
+
+private struct ReadoutFace: ViewModifier {
+    let readout: Readout
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        ZStack {
+            if readout == .known {
+                content.transition(Reveal.grow(from: 0.6, reduceMotion: reduceMotion))
+            } else {
+                ReadingRing(spins: readout == .reading).transition(.opacity)
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(Reveal.orb.animation(to: readout, reduceMotion: reduceMotion), value: readout)
+    }
+}
+
+/// An orb with no state in it: a faint ring, with a bright arc turning while the bulb's report is on its way. Still,
+/// with no arc, once the bulb has not answered, and under Reduce Motion.
+struct ReadingRing: View {
+    let spins: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(Theme.text.opacity(0.12), lineWidth: 2)
+            if spins && !reduceMotion {
+                Circle()
+                    .strokeBorder(
+                        AngularGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.62),
+                                .init(color: Theme.text.opacity(0.75), location: 1),
+                            ],
+                            center: .center),
+                        lineWidth: 2
+                    )
+                    .modifier(Spin(period: Reveal.spinPeriod))
+            }
+        }
     }
 }
 

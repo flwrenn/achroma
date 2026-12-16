@@ -14,7 +14,9 @@ struct MainWindow: View {
     @State private var frozenMainWidth: CGFloat?
     /// The sidebar whose opening or closing is animating the window frame.
     @State private var animating: Sidebar?
-    @State private var mode: LightMode = .white
+    /// The mode the user picked over the light's own. `nil` follows the light, so the mode shown never lags its state:
+    /// a reveal draws the reported mode at once.
+    @State private var pickedMode: LightMode?
     @State private var temperatureKnobLateral = 0.0
 
     var body: some View {
@@ -68,7 +70,7 @@ struct MainWindow: View {
                 .padding(.top, 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glow(presentation.isTentative ? .off : look, spread: .window)
+            .glow(look, presentation.readout, spread: .window)
             .background(Theme.base.ignoresSafeArea())
         }
         // A sidebar's width joins the minimum only once it has finished opening, so the animation is never clamped.
@@ -102,7 +104,7 @@ struct MainWindow: View {
         .toolbarBackground(.hidden, for: .windowToolbar)
         .background(WindowBridge(configure: configure, onVisibilityChange: { presence.windowVisible = $0 }))
         .environment(\.isOnScreen, presence.windowVisible)
-        .onAppear { if let color = store.target?.displayed?.color { mode = LightMode(color) } }
+        .onAppear { pickedMode = nil }
         .onAppear {
             // Until the user has opened or closed it, the lights sidebar shows once there is a second light to reach.
             if Launch.defaults.object(forKey: "lightsSidebarOpen") == nil,
@@ -111,7 +113,7 @@ struct MainWindow: View {
                 lightsOpen = true
             }
         }
-        .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
+        .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { pickedMode = nil }
     }
 
     // MARK: Header
@@ -136,8 +138,8 @@ struct MainWindow: View {
         Group {
             switch presentation.stage {
             case let .controls(state):
-                controls(state, look, name: presentation.name)
-                    .tentative(presentation.isTentative)
+                controls(state, look, name: presentation.name, readout: presentation.readout)
+                    .readout(presentation.readout)
             case .choose:
                 BulbChooser(compact: false)
             case .add:
@@ -152,8 +154,9 @@ struct MainWindow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func controls(_ state: LightState, _ look: LightLook, name: String) -> some View {
-        VStack(spacing: 0) {
+    private func controls(_ state: LightState, _ look: LightLook, name: String, readout: Readout) -> some View {
+        let mode = pickedMode ?? LightMode(state.color)
+        return VStack(spacing: 0) {
             if store.lights.count > 1, let target = store.target {
                 // One target at a time. The lights sidebar is where the others are.
                 ZStack {
@@ -167,13 +170,12 @@ struct MainWindow: View {
             }
             VStack(spacing: 0) {
                 let summary = store.target.map { Describe.target($0, state) } ?? Describe.light(state)
-                Text(summary)
+                ReadoutText(text: summary, alignment: .center)
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.secondary)
                     .padding(.top, 22)
                     .contentTransition(.opacity)
-                    .accessibilityLabel(Describe.value(summary, unconfirmed: store.target?.isUnconfirmed == true))
-                ModePicker(selection: $mode, compact: false)
+                ModePicker(selection: Binding(get: { mode }, set: { pickedMode = $0 }), compact: false)
                     .frame(maxWidth: 220)
                     .padding(.top, 20)
                 ZStack {
@@ -203,14 +205,15 @@ struct MainWindow: View {
                     BrightnessPill(brightness: state.brightness, look: look, height: 44) {
                         store.target?.adjustBrightness($0)
                     }
-                    Text(Describe.percent(state.brightness))
+                    ReadoutText(text: Describe.percent(state.brightness))
                         .font(.system(size: 15, weight: .medium))
                         .monospacedDigit()
                         .frame(minWidth: 40, alignment: .trailing)
                 }
                 .padding(.top, 24)
             }
-            .opacity(look.isOn ? 1 : 0.5)
+            .opacity(readout != .known || look.isOn ? 1 : 0.5)
+            .animation(Reveal.orb.animation(to: readout, reduceMotion: reduceMotion), value: readout)
         }
     }
 
@@ -222,17 +225,17 @@ struct MainWindow: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 SectionTitle("Scenes").padding(.bottom, 6)
-                if let state {
+                if presentation.hasControls {
                     SceneList(scenes: scenes, compact: false, isShown: { store.target?.shows($0) ?? false }) {
                         store.target?.apply($0)
                     }
-                    .tentative(presentation.isTentative)
+                    .readout(presentation.readout)
                     SectionTitle("Effects").padding(.top, 24).padding(.bottom, 6)
                     EffectsSection(
                         state: state, compact: false, toggle: { store.target?.toggleEffect($0) },
                         setSpeed: { store.target?.startEffect($0.effect, speed: $1) }
                     )
-                    .tentative(presentation.isTentative)
+                    .readout(presentation.readout)
                 } else {
                     Text("Scenes and effects appear once a light is connected.")
                         .font(.system(size: 13))
@@ -244,6 +247,8 @@ struct MainWindow: View {
             .padding(.horizontal, 18)
             .padding(.bottom, 30)
             .opacity(state?.isOn == false ? 0.5 : 1)
+            .animation(
+                Reveal.orb.animation(to: presentation.readout, reduceMotion: reduceMotion), value: presentation.readout)
         }
         .scrollIndicators(.never)
     }

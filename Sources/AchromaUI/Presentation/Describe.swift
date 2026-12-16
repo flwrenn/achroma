@@ -16,21 +16,18 @@ enum Describe {
         return "\(target.onCount) of \(target.lights.count) on"
     }
 
-    /// What VoiceOver reads for a value drawn greyed out, so the last state seen is not taken for the bulb's.
-    static func value(_ value: String, unconfirmed: Bool) -> String {
-        unconfirmed ? "\(value), not yet confirmed" : value
+    /// What VoiceOver reads for a value the controls leave blank, so the last state seen is not taken for the bulb's.
+    static func value(_ value: String, _ readout: Readout) -> String {
+        switch readout {
+        case .known: value
+        case .reading: "Checking the light"
+        case .unanswered: "Unknown"
+        }
     }
 
-    /// What VoiceOver reads for a row the state on screen selects. While that state is unconfirmed the row is not
-    /// marked selected, and says it was the last one seen instead.
-    static func selection(_ value: String, _ selected: Bool, unconfirmed: Bool) -> String {
-        guard selected, unconfirmed else { return value }
-        return [value, "last seen, not yet confirmed"].filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-
-    /// What a power control does. While unconfirmed, a press is decided by the bulb's report, not the state shown.
-    static func powerAction(_ name: String, isOn: Bool, unconfirmed: Bool) -> String {
-        unconfirmed ? "Switch \(name) on or off" : "Turn \(name) \(isOn ? "off" : "on")"
+    /// What a power control does. Until the bulb reports, the state it would flip is not known.
+    static func powerAction(_ name: String, isOn: Bool, _ readout: Readout) -> String {
+        readout == .known ? "Turn \(name) \(isOn ? "off" : "on")" : "Switch \(name) on or off"
     }
 
     static func color(_ color: LightColor) -> String {

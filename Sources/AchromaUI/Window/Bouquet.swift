@@ -40,6 +40,8 @@ struct Bouquet: View {
                 LightTimeline(state: light.displayed) { look in
                     OrbFace(look: look, size: size * layout.scale, halo: false)
                 }
+                // Each light's own: they report one after another.
+                .environment(\.readout, Readout(light))
                 .blendMode(isOn ? .screen : .normal)
                 .offset(x: center.x * size, y: center.y * size)
                 .zIndex(isOn ? 1 : 0)
@@ -64,6 +66,7 @@ struct TargetFace: View {
             LightTimeline(state: target.displayed) { look in
                 OrbFace(look: look, size: size, halo: halo)
             }
+            .environment(\.readout, Readout(target))
         }
     }
 }
@@ -73,7 +76,6 @@ struct StageOrb: View {
     static let size: CGFloat = 132
 
     let target: LightTarget
-    @Environment(\.showsUnconfirmedState) private var unconfirmed
 
     var body: some View {
         Button {
@@ -83,8 +85,7 @@ struct StageOrb: View {
         }
         .buttonStyle(OrbPressStyle())
         .reportsOrbCenter()
-        .accessibilityLabel(
-            Describe.powerAction(
-                target.name, isOn: target.displayed?.isOn == true, unconfirmed: unconfirmed))
+        .accessibilityLabel(Describe.powerAction(target.name, isOn: target.displayed?.isOn == true, Readout(target)))
+        .accessibilityValue(Describe.value("", Readout(target)))
     }
 }

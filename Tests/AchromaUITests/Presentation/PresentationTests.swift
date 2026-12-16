@@ -70,13 +70,39 @@ struct GroupPresentationTests {
         #expect(shown.status == "1 of 3 connected")
     }
 
-    @Test func oneLightNotYetReportingMakesTheGroupTentative() {
-        let members = [
-            Presentation.Member(name: "Desk lamp", connection: .connected),
-            .init(name: "Bedside", connection: .connecting, isUnconfirmed: true),
-        ]
-        #expect(Presentation(bluetooth: .on, target: .init(id: .all, members: members, displayed: state)).isTentative)
-        #expect(!all(.connected, .connected, .connected).isTentative)
+    func all(_ members: Presentation.Member...) -> Presentation {
+        Presentation(bluetooth: .on, target: .init(id: .all, members: members, displayed: state))
+    }
+
+    @Test func oneLightNotYetReportingLeavesTheGroupsControlsBlank() {
+        let shown = all(
+            .init(name: "Desk lamp", connection: .connected),
+            .init(name: "Bedside", connection: .connecting, isUnconfirmed: true))
+        #expect(shown.readout == .reading)
+        #expect(shown.controlled == nil, "drew a state that counts a lamp from before the release")
+        #expect(shown.hasControls)
+        #expect(shown.stage == .controls(state), "the controls left the screen while a light reconnected")
+
+        let confirmed = all(.connected, .connected, .connected)
+        #expect(confirmed.readout == .known)
+        #expect(confirmed.controlled == state)
+    }
+
+    @Test func aLightStillReadingOutweighsASilentOne() {
+        let shown = all(
+            .init(name: "Desk lamp", connection: .noReport, isUnconfirmed: true),
+            .init(name: "Bedside", connection: .connecting, isUnconfirmed: true))
+        #expect(shown.readout == .reading)
+        #expect(shown.controlled == nil)
+    }
+
+    @Test func aSilentLightLeavesTheOthersDrawnAndTheAlertNamesIt() {
+        let shown = all(
+            .init(name: "Desk lamp", connection: .connected),
+            .init(name: "Bedside", connection: .noReport, isUnconfirmed: true))
+        #expect(shown.readout == .known, "one silent lamp blanked the lamps that answered")
+        #expect(shown.controlled == state)
+        #expect(shown.alert == "No state received from Bedside.")
     }
 
     @Test func releasedLightsAreReadyAndQuiet() {
@@ -166,46 +192,73 @@ struct LightPresentationTests {
         #expect(shown.alert == "No state received from Desk lamp.")
         #expect(shown.tone == .problem)
         #expect(!shown.isQuiet)
-        #expect(Presentation.rowStatus(.noReport, state) == "No response")
+        #expect(!shown.hasControls)
+        #expect(Presentation.rowStatus(.noReport, state, .known) == "No response")
     }
 
-    @Test func theLastStateSeenIsTentativeUntilTheBulbReportsAgain() {
-        let refreshing = Presentation(
+    func reopened(_ connection: Connection, adding: Bool = false) -> Presentation {
+        Presentation(
             bluetooth: .on,
             target: .init(
                 id: .light(BulbID(UUID())),
-                members: [.init(name: "Desk lamp", connection: .connecting, isUnconfirmed: true)], displayed: state))
-        #expect(refreshing.stage == .controls(state), "the controls left the screen while reconnecting")
-        #expect(refreshing.isTentative)
-        #expect(!light(.connected, displayed: state).isTentative)
+                members: [.init(name: "Desk lamp", connection: connection, isUnconfirmed: true)], displayed: state),
+            adding: adding)
     }
 
     /// Reopening the panel after the idle release: the phone may have switched the lamp since, so the state from
     /// before the release must not be drawn, lit or dark, until the bulb reports.
     @Test(arguments: [Connection.connecting, .connected, .idle, .noReport])
     func aReopenedLightDrawsNoStateUntilItReports(_ connection: Connection) {
-        let reopened = Presentation(
-            bluetooth: .on,
-            target: .init(
-                id: .light(BulbID(UUID())),
-                members: [.init(name: "Desk lamp", connection: connection, isUnconfirmed: true)], displayed: state))
-        #expect(reopened.controlled == nil, "drew the state from before the release as the bulb's")
+        #expect(reopened(connection).controlled == nil, "drew the state from before the release as the bulb's")
     }
 
-    @Test func voiceOverHearsThatAGreyedOutStateIsNotConfirmed() {
-        #expect(Describe.value("On", unconfirmed: true) == "On, not yet confirmed")
-        #expect(Describe.value("On", unconfirmed: false) == "On")
-        #expect(Describe.powerAction("Desk lamp", isOn: true, unconfirmed: false) == "Turn Desk lamp off")
+    @Test(arguments: [Connection.connecting, .connected, .idle])
+    func aReopenedLightIsReadUntilItReportsWithItsControlsLaidOutBlank(_ connection: Connection) {
+        let shown = reopened(connection)
+        #expect(shown.readout == .reading)
+        #expect(shown.stage == .controls(state), "the controls left the screen while reconnecting")
+        #expect(shown.hasControls)
+        #expect(shown.alert == nil)
+    }
+
+    @Test func aReopenedLightThatSendsNoStateStaysBlankUnderTheAlert() {
+        let shown = reopened(.noReport)
+        #expect(shown.readout == .unanswered)
+        #expect(shown.stage == .controls(state))
+        #expect(shown.controlled == nil)
+        #expect(shown.alert == "No state received from Desk lamp.")
+        #expect(shown.tone == .problem)
+    }
+
+    @Test func aConfirmedLightDrawsItsState() {
+        let shown = light(.connected, displayed: state)
+        #expect(shown.readout == .known)
+        #expect(shown.controlled == state)
+        #expect(shown.hasControls)
+    }
+
+    @Test func theStatusDotWaitsForTheReportRatherThanTakeTheOldColor() {
+        #expect(reopened(.connected).tone == .pending, "lit the status dot in the color of the old state")
+        #expect(reopened(.idle).tone == .pending)
+        #expect(reopened(.idle).isQuiet, "the panel's status line came up for a moment on every reopen")
+        #expect(light(.connected, displayed: state).tone == .live)
+    }
+
+    @Test func addingALightWhileTheOldOneReconnectsKeepsTheScenesSidebarLaidOutBlank() {
+        let shown = reopened(.connecting, adding: true)
+        #expect(shown.stage == .add)
+        #expect(shown.hasControls, "the scenes sidebar emptied behind the chooser")
+        #expect(shown.controlled == nil)
+    }
+
+    @Test func voiceOverHearsThatABlankValueIsNotKnown() {
+        #expect(Describe.value("On", .known) == "On")
+        #expect(Describe.value("On", .reading) == "Checking the light", "read out the state from before the release")
+        #expect(Describe.value("On", .unanswered) == "Unknown")
+        #expect(Describe.powerAction("Desk lamp", isOn: true, .known) == "Turn Desk lamp off")
         #expect(
-            Describe.powerAction("Desk lamp", isOn: true, unconfirmed: true) == "Switch Desk lamp on or off",
-            "promised to turn off a lamp whose press the bulb's report decides")
-    }
-
-    @Test func aRowSelectedByAnUnconfirmedStateSaysItWasOnlyLastSeen() {
-        #expect(Describe.selection("50%, warm", true, unconfirmed: true) == "50%, warm, last seen, not yet confirmed")
-        #expect(Describe.selection("", true, unconfirmed: true) == "last seen, not yet confirmed")
-        #expect(Describe.selection("50%, warm", true, unconfirmed: false) == "50%, warm")
-        #expect(Describe.selection("50%, warm", false, unconfirmed: true) == "50%, warm")
+            Describe.powerAction("Desk lamp", isOn: true, .reading) == "Switch Desk lamp on or off",
+            "promised to turn off a lamp whose state is not known")
     }
 
     @Test func aLightThatNeedsPairingShowsThePairingStepsAndNoHint() {
@@ -235,5 +288,24 @@ struct LightPresentationTests {
         #expect(shown.name == "Your light")
         #expect(shown.status == "Looking for lights")
         #expect(shown.stage == .choose)
+    }
+}
+
+/// One light's readout, which each row of the panel and the lights sidebar shows on its own.
+struct ReadoutTests {
+    @Test(arguments: [
+        Connection.waitingForBluetooth, .connecting, .connected, .noReport, .needsPairing, .unreachable, .idle,
+    ])
+    func aStateConfirmedOnThisConnectionIsDrawn(_ connection: Connection) {
+        #expect(Readout(connection, isUnconfirmed: false) == .known)
+    }
+
+    /// `Light` never reports a light that needs pairing or is out of reach as unconfirmed: its row says so instead.
+    @Test(arguments: [
+        (Connection.waitingForBluetooth, Readout.reading), (.connecting, .reading), (.connected, .reading),
+        (.idle, .reading), (.noReport, .unanswered), (.needsPairing, .reading), (.unreachable, .reading),
+    ])
+    func aStateFromBeforeThisConnectionIsNotDrawn(_ connection: Connection, _ readout: Readout) {
+        #expect(Readout(connection, isUnconfirmed: true) == readout)
     }
 }

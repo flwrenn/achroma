@@ -48,19 +48,37 @@ struct StatusLabel: View {
 }
 
 extension EnvironmentValues {
-    /// Set by `tentative(_:)`, so each control inside tells VoiceOver its value is not yet confirmed.
-    @Entry var showsUnconfirmedState = false
+    /// Set by `readout(_:)`, so each control inside draws the light's state only once it is known.
+    @Entry var readout = Readout.known
 }
 
 extension View {
-    /// Greys out controls that show the last state seen, so it does not read as the bulb's until it reports. They
-    /// stay live: a press is held until the report decides it.
-    func tentative(_ isTentative: Bool) -> some View {
-        environment(\.showsUnconfirmedState, isTentative)
-            .saturation(isTentative ? 0 : 1)
-            .opacity(isTentative ? 0.45 : 1)
-            // Greys out at once, so a stale state never shows in full color, and eases back once confirmed.
-            .animation(isTentative ? nil : .easeOut(duration: 0.25), value: isTentative)
+    /// Draws the controls inside blank until the light's state is known, and reveals it in `Reveal`'s cascade once
+    /// it is. Blank controls are inert: there is nothing shown to adjust.
+    func readout(_ readout: Readout) -> some View {
+        environment(\.readout, readout).disabled(readout != .known)
+    }
+}
+
+/// A value in words, or a dash while the light's state is not known. Both take the same line, so the reveal does not
+/// move what is around it.
+struct ReadoutText: View {
+    let text: String
+    var alignment: Alignment = .trailing
+    @Environment(\.readout) private var readout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack(alignment: alignment) {
+            if readout == .known {
+                Text(text).transition(.opacity)
+            } else {
+                Text("–").foregroundStyle(Theme.text.opacity(0.4)).transition(.opacity)
+            }
+        }
+        .animation(Reveal.value.animation(to: readout, reduceMotion: reduceMotion), value: readout)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Describe.value(text, readout))
     }
 }
 
@@ -81,21 +99,33 @@ struct PowerSwitch: View {
     let look: LightLook
     var label = "Power"
     let action: () -> Void
-    @Environment(\.showsUnconfirmedState) private var unconfirmed
+    @Environment(\.readout) private var readout
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
-            Capsule()
-                .fill(isOn ? look.fillStyle : AnyShapeStyle(Theme.text.opacity(0.16)))
-                .frame(width: 38, height: 22)
-                .overlay(alignment: isOn ? .trailing : .leading) {
+            ZStack {
+                if readout == .known {
+                    Capsule()
+                        .fill(isOn ? look.fillStyle : AnyShapeStyle(Theme.text.opacity(0.16)))
+                        .transition(.opacity)
+                    // The thumb comes from the middle, where it says neither on nor off.
                     Circle().fill(isOn ? .white : Theme.text).frame(width: 18, height: 18).padding(2)
+                        .frame(maxWidth: .infinity, alignment: isOn ? .trailing : .leading)
+                        .transition(
+                            Reveal.grow(from: 0.5, reduceMotion: reduceMotion)
+                                .combined(with: reduceMotion ? .identity : .offset(x: isOn ? -8 : 8)))
+                } else {
+                    Capsule().strokeBorder(Theme.text.opacity(0.16), lineWidth: 1.5).transition(.opacity)
                 }
-                .animation(.easeOut(duration: 0.25), value: isOn)
+            }
+            .frame(width: 38, height: 22)
+            .animation(Reveal.power.animation(to: readout, reduceMotion: reduceMotion), value: readout)
+            .animation(.easeOut(duration: 0.25), value: isOn)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
-        .accessibilityValue(Describe.value(isOn ? "On" : "Off", unconfirmed: unconfirmed))
+        .accessibilityValue(Describe.value(isOn ? "On" : "Off", readout))
     }
 }
 

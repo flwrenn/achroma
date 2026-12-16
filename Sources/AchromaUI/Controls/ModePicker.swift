@@ -18,12 +18,14 @@ struct ModePicker: View {
     @Binding var selection: LightMode
     let compact: Bool
     @Namespace private var pill
+    @Environment(\.readout) private var readout
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(LightMode.allCases, id: \.self) { mode in
-                let selected = mode == selection
+                // The mode is the light's until the user picks one, so neither is chosen while its state is unknown.
+                let selected = readout == .known && mode == selection
                 Button {
                     selection = mode
                 } label: {
@@ -47,6 +49,7 @@ struct ModePicker: View {
         }
         .padding(compact ? 2 : 3)
         .background(RoundedRectangle(cornerRadius: compact ? 8 : 10).fill(Theme.segment))
+        .animation(Reveal.detail.animation(to: readout, reduceMotion: reduceMotion), value: readout)
         .animation(Motion.modeSwitch(reduceMotion: reduceMotion), value: selection)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Light mode")

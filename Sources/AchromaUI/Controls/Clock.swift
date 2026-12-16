@@ -41,6 +41,26 @@ struct Clock<Content: View>: View {
     }
 }
 
+/// Turns the view clockwise, a full turn every `period` seconds, for a state on its way, while `Ticking.moves`.
+struct Spin: ViewModifier {
+    let period: Double
+    @Environment(\.isOnScreen) private var isOnScreen
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        if Ticking.moves(running: true, onScreen: isOnScreen, reduceMotion: reduceMotion) {
+            content.phaseAnimator([0.0, 360]) { content, degrees in
+                content.rotationEffect(.degrees(degrees))
+            } animation: { degrees in
+                // Back to the start at once: a full turn looks the same, and turning back would run backwards.
+                degrees == 360 ? .linear(duration: period) : nil
+            }
+        } else {
+            content
+        }
+    }
+}
+
 /// Fades the view in and out, for a state on its way, while `Ticking.moves`.
 /// Scoped to the view it modifies. A `withAnimation(.repeatForever)` once swept the sidebar's launch layout into the
 /// same endless transaction, so the sidebar bounced for as long as the app ran.

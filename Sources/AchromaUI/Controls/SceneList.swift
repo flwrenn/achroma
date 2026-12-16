@@ -25,13 +25,13 @@ struct SceneList: View {
     let compact: Bool
     let isShown: (LightScene) -> Bool
     let apply: (LightScene) -> Void
-    @Environment(\.showsUnconfirmedState) private var unconfirmed
+    @Environment(\.readout) private var readout
 
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(scenes.enumerated()), id: \.element.id) { index, scene in
                 if index > 0 { Theme.rowDivider.frame(height: 1) }
-                let shown = isShown(scene)
+                let shown = readout == .known && isShown(scene)
                 Button {
                     apply(scene)
                 } label: {
@@ -54,8 +54,8 @@ struct SceneList: View {
                 }
                 .buttonStyle(HoverRow())
                 .accessibilityLabel(scene.name)
-                .accessibilityValue(Describe.selection(Describe.scene(scene.patch), shown, unconfirmed: unconfirmed))
-                .accessibilityAddTraits(shown && !unconfirmed ? .isSelected : [])
+                .accessibilityValue(Describe.scene(scene.patch))
+                .accessibilityAddTraits(shown ? .isSelected : [])
             }
         }
     }
@@ -63,22 +63,24 @@ struct SceneList: View {
 
 /// The two-column effects list with its speed slider, shown while an effect runs.
 struct EffectsSection: View {
-    let state: LightState
+    /// `nil` while the light's state is not known: no effect is marked running.
+    let state: LightState?
     let compact: Bool
     let toggle: (Effect) -> Void
     let setSpeed: (RunningEffect, UInt8) -> Void
-    @Environment(\.showsUnconfirmedState) private var unconfirmed
+    @Environment(\.readout) private var readout
 
     var body: some View {
+        let current = readout == .known ? state?.effect : nil
         VStack(alignment: .leading, spacing: 0) {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 0) {
                 ForEach(Effect.ordered, id: \.self) { effect in
-                    let running = state.effect?.effect == effect
+                    let running = current?.effect == effect
                     Button {
                         toggle(effect)
                     } label: {
                         HStack(spacing: 8) {
-                            EffectDot(effect: effect, speed: state.effect?.speed ?? Effect.defaultSpeed)
+                            EffectDot(effect: effect, speed: current?.speed ?? Effect.defaultSpeed)
                             Text(effect.name)
                                 .lineLimit(1)
                                 .fixedSize()
@@ -91,11 +93,10 @@ struct EffectsSection: View {
                     }
                     .buttonStyle(HoverRow())
                     .accessibilityLabel(effect.name)
-                    .accessibilityValue(Describe.selection("", running, unconfirmed: unconfirmed))
-                    .accessibilityAddTraits(running && !unconfirmed ? .isSelected : [])
+                    .accessibilityAddTraits(running ? .isSelected : [])
                 }
             }
-            if let running = state.effect {
+            if let running = current {
                 SpeedSlider(running: running) { setSpeed(running, $0) }
                     .padding(.top, compact ? 8 : 14)
                     .padding(.horizontal, compact ? 4 : 6)

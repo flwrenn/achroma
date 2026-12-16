@@ -65,7 +65,8 @@ struct LightsSidebar: View {
 
     private func row(_ target: LightTarget) -> some View {
         let selected = target.id == store.selection
-        let status = status(target)
+        let readout = Readout(target)
+        let status = status(target, readout)
         return Button {
             presence.addingLight = false
             store.select(target.id)
@@ -77,6 +78,7 @@ struct LightsSidebar: View {
                     Bouquet(lights: target.lights, size: 18).padding(-2)
                 case .light:
                     LightTimeline(state: target.displayed) { Swatch(rgb: $0.rgb, size: 14) }
+                        .readoutFace(readout, size: 14)
                 }
                 Text(target.name)
                     .fontWeight(selected ? .semibold : .regular)
@@ -89,7 +91,6 @@ struct LightsSidebar: View {
                     .lineLimit(1)
                     .layoutPriority(1)
             }
-            .tentative(target.isUnconfirmed)
             .font(.system(size: 14))
             .foregroundStyle(Theme.text)
             .padding(.vertical, 9)
@@ -97,7 +98,7 @@ struct LightsSidebar: View {
         }
         .buttonStyle(HoverRow(selected: selected))
         .accessibilityLabel(target.name)
-        .accessibilityValue(Describe.value(status, unconfirmed: target.isUnconfirmed))
+        .accessibilityValue(status)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu {
             if case let .light(bulb) = target.id {
@@ -106,8 +107,10 @@ struct LightsSidebar: View {
         }
     }
 
-    private func status(_ target: LightTarget) -> String {
-        guard case .light = target.id, let light = target.lights.first else { return "\(target.onCount) on" }
-        return Presentation.rowStatus(light.connection, light.displayed)
+    private func status(_ target: LightTarget, _ readout: Readout) -> String {
+        guard case .light = target.id, let light = target.lights.first else {
+            return Presentation.allRowStatus(on: target.onCount, readout)
+        }
+        return Presentation.rowStatus(light.connection, light.displayed, readout)
     }
 }

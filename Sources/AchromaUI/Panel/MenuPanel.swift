@@ -8,7 +8,9 @@ struct MenuPanel: View {
     @Environment(Presence.self) private var presence
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var mode: LightMode = .white
+    /// The mode the user picked over the light's own. `nil` follows the light, so the mode shown never lags its state:
+    /// a reveal draws the reported mode at once.
+    @State private var pickedMode: LightMode?
     @State private var scenesOpen = false
     @State private var effectsOpen = false
 
@@ -18,7 +20,7 @@ struct MenuPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 switch presentation.stage {
                 case let .controls(state):
-                    controls(state, look, name: presentation.name, tentative: presentation.isTentative)
+                    controls(state, look, name: presentation.name, readout: presentation.readout)
                 case .choose, .add:
                     BulbChooser(compact: true)
                 case let .message(message):
@@ -58,7 +60,7 @@ struct MenuPanel: View {
             }
             .padding(EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14))
             .frame(width: 320)
-            .glow(presentation.isTentative ? .off : look, spread: .panel)
+            .glow(look, presentation.readout, spread: .panel)
             .background(Theme.base)
         }
         .foregroundStyle(Theme.text)
@@ -66,13 +68,14 @@ struct MenuPanel: View {
         .preferredColorScheme(.dark)
         .background(WindowBridge(onVisibilityChange: { presence.panelVisible = $0 }))
         .environment(\.isOnScreen, presence.panelVisible)
-        .onAppear { if let color = store.target?.displayed?.color { mode = LightMode(color) } }
-        .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { _, new in if let new { mode = new } }
+        .onAppear { pickedMode = nil }
+        .onChange(of: store.target?.displayed.map { LightMode($0.color) }) { pickedMode = nil }
     }
 
-    /// Each target row greys out on its own, as the lights report one after another.
-    private func controls(_ state: LightState, _ look: LightLook, name: String, tentative: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    /// Each target row reveals its state on its own, as the lights report one after another.
+    private func controls(_ state: LightState, _ look: LightLook, name: String, readout: Readout) -> some View {
+        let mode = pickedMode ?? LightMode(state.color)
+        return VStack(alignment: .leading, spacing: 0) {
             if store.lights.count > 1 {
                 targetRows
                 Theme.hairline.frame(height: 1).padding(.top, 8)
@@ -85,21 +88,21 @@ struct MenuPanel: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     PowerSwitch(isOn: state.isOn, look: look) { store.target?.togglePower() }
                 }
-                .tentative(tentative)
+                .readout(readout)
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
                     BrightnessPill(brightness: state.brightness, look: look, height: 32) {
                         store.target?.adjustBrightness($0)
                     }
-                    Text(Describe.percent(state.brightness))
+                    ReadoutText(text: Describe.percent(state.brightness))
                         .font(.system(size: 12))
                         .monospacedDigit()
                         .foregroundStyle(Theme.secondary)
                         .frame(minWidth: 30, alignment: .trailing)
                 }
                 .padding(.top, 12)
-                ModePicker(selection: $mode, compact: true)
+                ModePicker(selection: Binding(get: { mode }, set: { pickedMode = $0 }), compact: true)
                     .padding(.top, 12)
                 ZStack {
                     switch mode {
@@ -126,8 +129,9 @@ struct MenuPanel: View {
                         setSpeed: { store.target?.startEffect($0.effect, speed: $1) })
                 }
             }
-            .opacity(state.isOn ? 1 : 0.5)
-            .tentative(tentative)
+            .opacity(readout != .known || state.isOn ? 1 : 0.5)
+            .animation(Reveal.orb.animation(to: readout, reduceMotion: reduceMotion), value: readout)
+            .readout(readout)
         }
     }
 
@@ -162,9 +166,9 @@ struct MenuPanel: View {
                         LightTimeline(target: target) { look in
                             PowerSwitch(isOn: look.isOn, look: look, label: target.name) { target.togglePower() }
                         }
+                        .readout(Readout(target))
                     }
                 }
-                .tentative(target.isUnconfirmed)
                 .padding(.vertical, 5)
                 .padding(.horizontal, 6)
                 .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Theme.segment : .clear))

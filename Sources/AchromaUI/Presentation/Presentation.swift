@@ -1,6 +1,41 @@
 import BulbKit
 import Foundation
 
+/// Whether the controls may draw a light's state. A state from before this connection is never drawn, lit or dark:
+/// greyed out, a lit lamp read as an off one on the dark background, and the phone may have changed the bulb anyway.
+enum Readout: Equatable {
+    /// Confirmed on this connection.
+    case known
+    /// The last state seen is from before this connection, and the bulb's report is on its way. The controls are
+    /// blank and the orb is a spinning ring.
+    case reading
+    /// The bulb connected but sent no usable state. The controls are blank and the orb is a still ring.
+    case unanswered
+
+    /// One light's.
+    init(_ connection: Connection, isUnconfirmed: Bool) {
+        self = !isUnconfirmed ? .known : connection == .noReport ? .unanswered : .reading
+    }
+
+    /// A target's, from its members'. Several lights draw their state while one is silent: that light's own row
+    /// shows its ring, and the alert names it.
+    init(_ id: LightTarget.ID, members: [Readout]) {
+        if members.contains(.reading) {
+            self = .reading
+        } else if case .light = id, members.first == .unanswered {
+            self = .unanswered
+        } else {
+            self = .known
+        }
+    }
+
+    @MainActor
+    init(_ light: Light) { self.init(light.connection, isUnconfirmed: light.isUnconfirmed) }
+
+    @MainActor
+    init(_ target: LightTarget) { self.init(target.id, members: target.lights.map(Readout.init)) }
+}
+
 /// What the window and the panel show for Bluetooth and the selected target, decided in one place.
 struct Presentation {
     enum Tone { case live, pending, problem }
@@ -44,15 +79,20 @@ struct Presentation {
         var name: String?
         var connection: Connection
         var isUnconfirmed = false
+
+        var readout: Readout { Readout(connection, isUnconfirmed: isUnconfirmed) }
     }
 
     let name: String
     let status: String
     let tone: Tone
     let stage: Stage
-    /// The state the controls show, also while adding a light has taken the stage from them. The scenes sidebar
-    /// follows this, so it does not go blank behind the chooser.
+    /// The controls are laid out, drawn or blank, also while adding a light has taken the stage from them. The scenes
+    /// sidebar follows this, so it does not go blank behind the chooser.
+    let hasControls: Bool
+    /// The state the controls show. `nil` while `readout` is not known, when they are laid out blank.
     let controlled: LightState?
+    let readout: Readout
     /// Shown above the controls when a bulb dropped but its last state is still on screen.
     let alert: String?
     /// Several lights are selected and some still need pairing, which only happens one light at a time. Waits for
@@ -60,8 +100,6 @@ struct Presentation {
     let pairingHint: String?
     /// The panel shows a status line only when something is off.
     let isQuiet: Bool
-    /// The controls show a state seen before this connection, which the phone or an automation may have changed.
-    let isTentative: Bool
 
     @MainActor
     init(store: LightStore, adding: Bool = false) {
@@ -84,6 +122,7 @@ struct Presentation {
         var alert: String?
         var pairingHint: String?
         var isQuiet = false
+        let tone: Tone
         let stage: Stage
         switch (bluetooth, target) {
         case (.pending(awaitingPermission: true), _):
@@ -150,8 +189,13 @@ struct Presentation {
                 }
             }
         }
-        controlled = if case let .controls(state) = stage { state } else { nil }
-        isTentative = controlled != nil && target?.members.contains(where: \.isUnconfirmed) == true
+        let readout = target.map { Readout($0.id, members: $0.members.map(\.readout)) } ?? .known
+        let laidOut: LightState? = if case let .controls(state) = stage { state } else { nil }
+        self.readout = readout
+        hasControls = laidOut != nil
+        controlled = readout == .known ? laidOut : nil
+        // A live dot takes the light's color, which would draw the state the controls leave blank.
+        self.tone = readout == .reading && tone == .live ? .pending : tone
         self.stage = adding && bluetooth == .on && target != nil ? .add : stage
         self.alert = alert
         self.pairingHint = pairingHint
@@ -167,16 +211,23 @@ struct Presentation {
     }
 
     /// What a light's row says beside its name: its brightness, or what keeps it from being controlled. Nothing
-    /// while Bluetooth itself is not on, since the header says so.
-    static func rowStatus(_ connection: Connection, _ state: LightState?) -> String {
+    /// while Bluetooth itself is not on, since the header says so. A state not yet confirmed reads as still
+    /// connecting, the word the row shows for most of a reopen.
+    static func rowStatus(_ connection: Connection, _ state: LightState?, _ readout: Readout) -> String {
         switch connection {
         case .waitingForBluetooth: ""
         case .connecting: "Connecting"
         case .needsPairing: "Not paired"
         case .unreachable: "Can't reach"
         case .noReport: "No response"
-        case .connected, .idle: state.map { $0.isOn ? Describe.percent($0.brightness) : "Off" } ?? "Connecting"
+        case .connected, .idle:
+            (readout == .known ? state : nil).map { $0.isOn ? Describe.percent($0.brightness) : "Off" } ?? "Connecting"
         }
+    }
+
+    /// What the all lights row says beside its name: how many are on, once no light's report is on its way.
+    static func allRowStatus(on count: Int, _ readout: Readout) -> String {
+        readout == .known ? "\(count) on" : "Connecting"
     }
 
     /// What a panel row says in place of its switch when no member can take a power change until it is paired.
