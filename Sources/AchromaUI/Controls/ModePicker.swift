@@ -61,6 +61,12 @@ enum Motion {
     static func modeSwitch(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeOut(duration: 0.15) : .spring(duration: 0.42, bounce: 0.14)
     }
+
+    /// Carries the controls to values the user did not drag them to, a scene or another light, instead of jumping.
+    /// A drag stays out of it, so a knob never lags the pointer. Reduce Motion jumps, as the glide is all movement.
+    static func glide(reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : Theme.ease(duration: 0.5)
+    }
 }
 
 extension AnyTransition {

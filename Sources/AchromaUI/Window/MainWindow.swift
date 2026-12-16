@@ -206,6 +206,7 @@ struct MainWindow: View {
                         store.target?.adjustBrightness($0)
                     }
                     ReadoutText(text: Describe.percent(state.brightness))
+                        .contentTransition(.numericText(value: Double(state.brightness.raw)))
                         .font(.system(size: 15, weight: .medium))
                         .monospacedDigit()
                         .frame(minWidth: 40, alignment: .trailing)
@@ -227,7 +228,8 @@ struct MainWindow: View {
                 SectionTitle("Scenes").padding(.bottom, 6)
                 if presentation.hasControls {
                     SceneList(scenes: scenes, compact: false, isShown: { store.target?.shows($0) ?? false }) {
-                        store.target?.apply($0)
+                        let scene = $0
+                        withAnimation(Motion.glide(reduceMotion: reduceMotion)) { store.target?.apply(scene) }
                     }
                     .readout(presentation.readout)
                     SectionTitle("Effects").padding(.top, 24).padding(.bottom, 6)

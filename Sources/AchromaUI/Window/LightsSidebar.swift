@@ -40,6 +40,7 @@ enum Sidebar: CaseIterable {
 struct LightsSidebar: View {
     @Environment(LightStore.self) private var store
     @Environment(Presence.self) private var presence
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ScrollView {
@@ -69,7 +70,7 @@ struct LightsSidebar: View {
         let status = status(target, readout)
         return Button {
             presence.addingLight = false
-            store.select(target.id)
+            withAnimation(Motion.glide(reduceMotion: reduceMotion)) { store.select(target.id) }
         } label: {
             HStack(spacing: 10) {
                 switch target.id {

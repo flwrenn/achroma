@@ -96,6 +96,7 @@ struct MenuPanel: View {
                         store.target?.adjustBrightness($0)
                     }
                     ReadoutText(text: Describe.percent(state.brightness))
+                        .contentTransition(.numericText(value: Double(state.brightness.raw)))
                         .font(.system(size: 12))
                         .monospacedDigit()
                         .foregroundStyle(Theme.secondary)
@@ -118,7 +119,8 @@ struct MenuPanel: View {
                 .padding(.top, 10)
                 disclosure("Scenes", isOpen: $scenesOpen) {
                     SceneList(scenes: scenes, compact: true, isShown: { store.target?.shows($0) ?? false }) {
-                        store.target?.apply($0)
+                        let scene = $0
+                        withAnimation(Motion.glide(reduceMotion: reduceMotion)) { store.target?.apply(scene) }
                     }
                 }
                 .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
@@ -143,7 +145,7 @@ struct MenuPanel: View {
                 let selected = target.id == store.selection
                 HStack(spacing: 10) {
                     Button {
-                        store.select(target.id)
+                        withAnimation(Motion.glide(reduceMotion: reduceMotion)) { store.select(target.id) }
                     } label: {
                         HStack(spacing: 10) {
                             TargetFace(target: target, size: 22).reportsOrbCenter(selected)
