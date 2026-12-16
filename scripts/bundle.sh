@@ -6,16 +6,25 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
+# CFBundleVersion must be numeric, so the commit gets its own key. It is read
+# before the build, so a file that changes during the build cannot make the
+# stamp look clean. Untracked files count as dirty because SwiftPM compiles
+# untracked Swift sources. A tree that is not the top of its own checkout,
+# such as an export unpacked inside another repository, has no commit to name,
+# and a status git cannot read is not known to be clean.
+commit=unknown
+if prefix=$(git rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ] &&
+	head=$(git rev-parse HEAD 2>/dev/null); then
+	if status=$(git status --porcelain); then
+		commit=$head${status:+-dirty}
+	else
+		commit=$head-dirty
+	fi
+fi
+
 swift build -c release --product Achroma
 # The deployment target lives in Package.swift; the bundle states the same minimum.
 minimum=$(swift package dump-package | plutil -extract platforms.0.version raw -)
-# CFBundleVersion must be numeric, so the commit gets its own key. Untracked
-# files count as dirty because SwiftPM compiles every file under Sources/.
-if commit=$(git rev-parse HEAD 2>/dev/null); then
-	[ -z "$(git status --porcelain)" ] || commit="$commit-dirty"
-else
-	commit=unknown
-fi
 bin=$(swift build -c release --product Achroma --show-bin-path)/Achroma
 
 app=dist/Achroma.app

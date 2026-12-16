@@ -38,7 +38,7 @@ Tests/AchromaUITests/         bouquet layout, sidebar, presentation, launch mode
 scripts/bundle.sh             swift build -c release, wrap into dist/Achroma.app, ad-hoc codesign
 ```
 
-`bundle.sh` writes an `Info.plist` with `NSBluetoothAlwaysUsageDescription` and `LSUIElement` unset, so the app has a Dock icon and a window. macOS refuses Bluetooth to an unbundled binary that lacks this key, so the app is always run from the bundle. It also writes `AchromaCommit`, the full hash of the commit the bundle was built from, with `-dirty` appended when `git status --porcelain` lists anything, untracked files included, or `unknown` outside a git checkout.
+`bundle.sh` writes an `Info.plist` with `NSBluetoothAlwaysUsageDescription` and `LSUIElement` unset, so the app has a Dock icon and a window. macOS refuses Bluetooth to an unbundled binary that lacks this key, so the app is always run from the bundle. It also writes `AchromaCommit`, the full hash of the commit the bundle was built from, read before the build starts. `-dirty` is appended when `git status --porcelain` lists anything, untracked files included, or when git cannot read the status. The value is `unknown` when the project folder is not the top of its own git checkout, as with an export unpacked inside another repository.
 
 `achroma-cli` has no `Info.plist`. Run from a terminal, macOS attributes its Bluetooth use to the terminal app, which already holds the permission. Usage: `achroma-cli [--id <uuid>] scan | status | on | off | brightness <1-100> | white <kelvin> | color <x> <y> | effect <name> [speed] | effect stop`.
 
