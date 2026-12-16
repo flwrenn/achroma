@@ -6,16 +6,16 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
-# CFBundleVersion must be numeric, so the commit gets its own key. It is read
-# before the build, so a file that changes during the build cannot make the
-# stamp look clean. Untracked files count as dirty because SwiftPM compiles
-# untracked Swift sources. A tree that is not the top of its own checkout,
-# such as an export unpacked inside another repository, has no commit to name,
-# and a status git cannot read is not known to be clean.
+# CFBundleVersion must be numeric, so the commit gets its own key. It records
+# the checkout as the build starts. Untracked files count as dirty, whatever
+# status.showUntrackedFiles says, because SwiftPM compiles untracked Swift
+# sources. A tree that is not the top of its own checkout, such as an export
+# unpacked inside another repository, has no commit to name, and a status git
+# cannot read is not known to be clean.
 commit=unknown
 if prefix=$(git rev-parse --show-prefix 2>/dev/null) && [ -z "$prefix" ] &&
 	head=$(git rev-parse HEAD 2>/dev/null); then
-	if status=$(git status --porcelain); then
+	if status=$(git status --porcelain --untracked-files=normal); then
 		commit=$head${status:+-dirty}
 	else
 		commit=$head-dirty
