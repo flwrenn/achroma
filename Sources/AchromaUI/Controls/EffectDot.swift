@@ -87,7 +87,8 @@ final class EffectView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used from a nib") }
 
-    /// The dot sits inside the effect row's button and must let the row take its clicks.
+    /// Clicks go to the control around it: the effect row, the orb, the power switch. Such a control needs a `contentShape`
+    /// of its own, because the color it shows is not there to be clicked.
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
     /// Core Animation's clock stops while the Mac sleeps, and setting the time moves only the effect clock. Either

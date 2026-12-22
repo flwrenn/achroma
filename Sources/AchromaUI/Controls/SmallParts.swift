@@ -125,6 +125,7 @@ struct PowerSwitch: View {
                 }
             }
             .frame(width: 38, height: 22)
+            .contentShape(Capsule())
             .animation(Reveal.power.animation(to: readout, reduceMotion: reduceMotion), value: readout)
             .animation(.easeOut(duration: 0.25), value: isOn)
         }
