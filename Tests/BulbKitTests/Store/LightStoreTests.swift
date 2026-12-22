@@ -518,6 +518,33 @@ struct LightStoreTests {
         #expect(link.writes.last == hex("010100"))
     }
 
+    /// A write can still be waiting to fail when a later session is released. What cut it decides whether it goes out
+    /// again, not what was released last.
+    @Test(arguments: [true, false])
+    func aLaterReleaseDoesNotChangeWhatCutAWrite(aDropCutIt: Bool) async {
+        light.setPower(false)
+        await eventually { link.writesWaiting == 1 }
+        if aDropCutIt {
+            link.send(.disconnected(bulb, .unreachable))
+            await eventually { light.connection == .unreachable }
+        } else {
+            await release()
+        }
+        store.setInUse(true)
+        light.retry()
+        link.send(.connected(bulb))
+        await eventually { light.connection == .connected }
+
+        await release()
+        store.setInUse(true)
+        link.send(.connected(bulb))
+        await eventually { light.connection == .connected }
+        link.completeWrite(throwing: .unreachable)
+        await eventually { light.lastWriteError == .unreachable }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.writes.count == (aDropCutIt ? 2 : 1))
+    }
+
     @Test func aForgottenLightHasNothingLeftToSend() async {
         light.setPower(false)
         await eventually { link.writesWaiting == 1 }
