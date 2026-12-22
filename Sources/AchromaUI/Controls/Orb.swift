@@ -120,10 +120,7 @@ struct OrbFace: View {
                 )
                 .overlay(Circle().strokeBorder(.white.opacity(0.06), lineWidth: 1))
                 .opacity(look.isOn ? 0 : 1)
-            LivePaint(look: look)
-                .overlay(
-                    Self.shading([.init(color: .white, location: 0), .init(color: .white.opacity(0), location: 0.36)])
-                )
+            lit
                 // Dims the paint and the highlight together. The mask below keeps it inside the orb.
                 .overlay(Color.black.opacity(0.45 * (1 - look.glow)))
                 .mask(silhouette)
@@ -141,6 +138,23 @@ struct OrbFace: View {
             }
         }
         .animation(.easeOut(duration: 0.5), value: look.isOn)
+    }
+
+    /// The light's color with a white highlight fading into it.
+    @ViewBuilder private var lit: some View {
+        if look.moves {
+            // SwiftUI blends white into a color perceptually, which a white overlay cannot do over a color that moves.
+            // These stops were fitted to that blend over the loops of the effects: 6/255 off on average, 29/255 at worst.
+            LivePaint(look: look)
+                .overlay(
+                    Self.shading([
+                        .init(color: .white, location: 0), .init(color: .white.opacity(0.55), location: 0.18),
+                        .init(color: .white.opacity(0.22), location: 0.306),
+                        .init(color: .white.opacity(0), location: 0.36),
+                    ]))
+        } else {
+            Self.shading([.init(color: .white, location: 0), .init(color: Color(look.rgb(at: nil)), location: 0.36)])
+        }
     }
 
     /// How solid the lit orb is, center to edge.

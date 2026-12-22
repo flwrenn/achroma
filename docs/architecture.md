@@ -399,8 +399,8 @@ The window and the panel each apply `StillOffScreen` to all of their content. It
 A `LightLook` says how a light looks: whether it is on, how strongly it glows, and what colors it. It names a running effect instead of sampling its color, so it is the same value for as long as the effect plays, and no view that draws it runs again. `LivePaint` turns a look into a rectangle of live color, and every part in that color is cut out of one: the orb, its shadows, the glow, the brightness pill, the power switch, and the dots beside the status and the lights.
 
 - One effect, on one light or on every light that is on at the same speed, plays as a Core Animation loop, by the same `EffectView` as the effect previews below. The app does no work per frame.
-- A mix, such as two lights on different effects or one of two on an effect, never repeats. It is sampled on a `Clock` 30 times a second.
-- A still color is drawn once.
+- A mix, such as two lights on different effects or one of two on an effect, has no one loop to play. It is sampled on a `Clock` 30 times a second, or once under Reduce Motion.
+- A still color is drawn once. The orb blends its white highlight into a still color with SwiftUI's own gradient, which is perceptual. Over a color that moves the highlight is a white overlay, whose falloff was fitted to that gradient over the loops of the effects. It stays 6/255 off on average and 29/255 at worst.
 
 Until 2026-12 the whole window sat in one clock that sampled the color. Measured in a release build on an M4 Pro, macOS 27.2, `--simulate 1`, window in front, five interleaved runs per side: Candle took 38.2% of a core (36.6% to 43.1%) and Prism 33.4% (32.1% to 36.8%). As loops both take 0.0% (0.0% to 0.1%). All three simulated lights with one on Candle, a mix, went from 39.0% to 31.7%. Ticking only the orb, the glow, the pill, and the dot was tried first and still took 32.6%, against 43.5% for the whole window in the same runs: SwiftUI walks and lays out the whole window for a change of one color, so the cost is per tick and not per part.
 
