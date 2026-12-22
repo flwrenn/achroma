@@ -88,9 +88,9 @@ public final class Light: Identifiable {
     /// The write now queued or in flight is one that a drop cut off, with nothing asked since. A second cut gives it up,
     /// or a bulb that drops at every write would be connected and dropped without end.
     private var isResending = false
-    /// `release` or `forget` cut the write in flight, not a drop, so it is not sent again: by the time the app opens, the
+    /// The last session the idle release closed. A write it cut there is not sent again: by the time the app opens, the
     /// phone may have changed the light.
-    private var givesUpInFlight = false
+    private var releasedToken: Int?
     /// Requested values not yet confirmed by the bulb, laid over `reported` in `displayed`.
     private var target = LightPatch()
     /// Each field's running expiry. A new intent or a newer expiry replaces the token, voiding the old timer.
@@ -185,7 +185,6 @@ public final class Light: Identifiable {
         }
         pending = nil
         inFlight = patch
-        givesUpInFlight = false
         let token = connectToken
         Task {
             do {
@@ -203,8 +202,13 @@ public final class Light: Identifiable {
         lastWriteError = error
         // The link died under this write, so it goes back in the queue for the next connection. Every value in it says
         // outright what the light should be, so it does no harm if the bulb had already taken it.
-        isResending = error == .unreachable && !givesUpInFlight && !isResending
-        if isResending { pending = pending.map(patch.merged(with:)) ?? patch }
+        if error == .unreachable, token != releasedToken, link != nil, !isResending {
+            // What was asked meanwhile goes out with it, and gets a second try of its own.
+            isResending = pending == nil
+            pending = pending.map(patch.merged(with:)) ?? patch
+        } else {
+            isResending = false
+        }
         let superseded = pending?.movedFields ?? []
         let settled = patch.movedFields.subtracting(superseded)
         if let error {
@@ -315,13 +319,12 @@ public final class Light: Identifiable {
         case .waitingForBluetooth, .needsPairing, .idle: break
         }
         // With the session already gone, a drop cut the write, and its failure is still on its way.
-        if link?.isReady(id) == true { givesUpInFlight = true }
+        if link?.isReady(id) == true { releasedToken = connectToken }
         link?.disconnect(id)
     }
 
     func forget() {
         reportDeadline = nil
-        givesUpInFlight = true
         link?.disconnect(id)
         link = nil
         heldPowerToggle = false
