@@ -437,7 +437,9 @@ struct LightStoreTests {
 
         link.drop(bulb, .unreachable)
         await eventually { link.connects.count == 3 }
-        #expect(light.displayed?.isOn == false, "the press was given up at its first cut")
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 3 }
+        #expect(link.writes.last == hex("010100020130"), "the press was given up at its first cut")
     }
 
     /// The phone may have changed the light since the app closed, so an old write must not come back over it.
