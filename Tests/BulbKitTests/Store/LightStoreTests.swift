@@ -374,6 +374,129 @@ struct LightStoreTests {
         #expect(link.writes.last == hex("02015d"))
     }
 
+    /// One press with nothing after it. The write it sent is all there is of it, so it must outlive the link too.
+    @Test(arguments: [LinkError.unreachable, .other("CBErrorDomain 0")], [true, false])
+    func aWriteTheLinkDiesUnderIsSentAgain(drop error: LinkError, writeFailsFirst: Bool) async {
+        light.setPower(false)
+        await eventually { link.writesWaiting == 1 }
+
+        if writeFailsFirst {
+            link.drop(bulb, error)
+        } else {
+            link.send(.disconnected(bulb, error))
+            await eventually { light.connection == .unreachable }
+            link.completeWrite(throwing: .unreachable)
+        }
+        await eventually { light.connection == .connecting }
+        #expect(light.displayed?.isOn == false, "the light on screen went back on")
+
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("010100"))
+    }
+
+    @Test func aWriteSentAgainCarriesWhatWasAskedSince() async {
+        light.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        light.setBrightness(Brightness(raw: 93)!)
+        light.setPower(false)
+
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .connecting }
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("01010002015d"), "the older brightness came back over the newer one")
+    }
+
+    /// A bulb that drops at every write would otherwise be connected and dropped for as long as the app is open.
+    @Test func aWriteThatIsCutTwiceIsGivenUp() async {
+        light.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .connecting }
+        link.send(.connected(bulb))
+        await eventually { link.writesWaiting == 1 }
+
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects.count == 2, "the bulb was connected again for a write it drops at")
+        #expect(light.displayed?.brightness.raw == 125, "a brightness that was given up is still shown")
+        #expect(light.isSettled)
+    }
+
+    @Test func aPressMadeWhileAWriteIsSentAgainGetsItsOwnSecondTry() async {
+        light.setBrightness(Brightness(raw: 48)!)
+        await eventually { link.writesWaiting == 1 }
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .connecting }
+        light.setPower(false)
+        link.send(.connected(bulb))
+        await eventually { link.writesWaiting == 1 }
+
+        link.drop(bulb, .unreachable)
+        await eventually { link.connects.count == 3 }
+        #expect(light.displayed?.isOn == false, "the press was given up at its first cut")
+    }
+
+    /// The phone may have changed the light since the app closed, so an old write must not come back over it.
+    @Test(arguments: [true, false])
+    func aWriteTheIdleReleaseCutsIsNotSentAgain(writeFailsBeforeReopening: Bool) async {
+        light.setPower(false)
+        await eventually { link.writesWaiting == 1 }
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { light.connection == .idle }
+
+        if writeFailsBeforeReopening {
+            link.completeWrite(throwing: .unreachable)
+            await eventually { light.lastWriteError == .unreachable }
+        }
+        store.setInUse(true)
+        link.send(.connected(bulb))
+        await eventually { light.connection == .connected }
+        if !writeFailsBeforeReopening {
+            link.completeWrite(throwing: .unreachable)
+            await eventually { light.lastWriteError == .unreachable }
+        }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.writes == [hex("010100")])
+        #expect(light.displayed?.isOn == true)
+    }
+
+    /// The release cuts this write too, but a light that needs pairing does not turn idle with it.
+    @Test func aWriteTheIdleReleaseCutsWhilePairingIsNeededIsNotSentAgain() async {
+        link.drop(bulb, .unreachable)
+        await eventually { light.connection == .unreachable }
+        link.readFailure = .notPaired
+        light.setPower(false)
+        link.send(.connected(bulb))
+        await eventually { light.connection == .needsPairing && link.writesWaiting == 1 }
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        sleeper.fire(.seconds(30))
+        await eventually { link.disconnects == [bulb] }
+        link.completeWrite(throwing: .unreachable)
+        await eventually { light.lastWriteError == .unreachable }
+
+        link.readFailure = nil
+        store.setInUse(true)
+        light.retry()
+        link.send(.connected(bulb))
+        await eventually { light.connection == .connected && !light.isUnconfirmed }
+        #expect(link.writes == [hex("010100")])
+    }
+
+    @Test func aForgottenLightHasNothingLeftToSend() async {
+        light.setPower(false)
+        await eventually { link.writesWaiting == 1 }
+        store.forget(bulb)
+        link.completeWrite(throwing: .unreachable)
+        await eventually { light.lastWriteError == .unreachable }
+        #expect(light.isSettled)
+    }
+
     /// Switched off at the wall and on again, the bulb drops and then advertises. Scanning is on while it is gone, so
     /// seeing it is the sign it is back.
     @Test func aDroppedLightReconnectsWhenTheBulbIsSeenAgain() async {
