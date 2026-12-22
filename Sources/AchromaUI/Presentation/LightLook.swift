@@ -9,10 +9,13 @@ struct LightLook: Equatable {
         case color(RGB)
         case effect(RunningEffect)
 
-        func rgb(at date: Date) -> RGB {
+        /// - Parameter date: `nil` for the still frame an effect shows under Reduce Motion.
+        func rgb(at date: Date?) -> RGB {
             switch self {
             case let .color(rgb): rgb
-            case let .effect(running): running.effect.preview(at: EffectClock.time(date, speed: running.speed))
+            case let .effect(running):
+                running.effect.preview(
+                    at: date.map { EffectClock.time($0, speed: running.speed) } ?? Effect.stillTime)
             }
         }
     }
@@ -75,7 +78,7 @@ struct LightLook: Equatable {
     var moves: Bool { paints.contains { if case .effect = $0 { true } else { false } } }
 
     /// The mean of the paints.
-    func rgb(at date: Date) -> RGB {
+    func rgb(at date: Date?) -> RGB {
         let colors = paints.map { $0.rgb(at: date) }
         let mean: (KeyPath<RGB, Double>) -> Double = { channel in
             colors.reduce(0) { $0 + $1[keyPath: channel] } / Double(colors.count)
@@ -84,7 +87,7 @@ struct LightLook: Equatable {
     }
 
     /// Each paint's color, for the brightness pill and the power switch.
-    func fill(at date: Date) -> [RGB] { Self.byHue(paints.map { $0.rgb(at: date) }) }
+    func fill(at date: Date?) -> [RGB] { Self.byHue(paints.map { $0.rgb(at: date) }) }
 
     /// Colors in the mockup's order around the wheel: blue, magenta, red, yellow, green, cyan.
     static func byHue(_ colors: [RGB]) -> [RGB] {

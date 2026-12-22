@@ -95,6 +95,14 @@ struct LightLookTests {
         }
     }
 
+    /// Under Reduce Motion a single effect shows its still frame, so the same effects in a mix show theirs.
+    @Test func aMixWithNoClockHoldsEachEffectsStillFrame() {
+        let prism = Effect.prism.preview(at: Effect.stillTime)
+        let slow = look(effect: RunningEffect(effect: .prism, speed: 1))
+        let fast = look(effect: RunningEffect(effect: .prism, speed: 250))
+        #expect(group(slow, fast).fill(at: nil) == [prism, prism])
+    }
+
     @Test func aMixBlendsEachEffectWhereItsOwnClockIs() {
         let prism = RunningEffect(effect: .prism, speed: 40)
         let a = Effect.candle.preview(at: EffectClock.time(now, speed: candle.speed))

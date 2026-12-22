@@ -15,14 +15,16 @@ struct LivePaint: View {
 
     let look: LightLook
     var coat = Coat.mean
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let running = look.loop {
             // An overlay, because an `NSView` brings a text baseline that would move whatever is aligned to it.
             Color.clear.overlay { EffectTint(running: running) }
         } else {
-            // Different effects at once make a color that never repeats, so it is sampled.
-            Clock(interval: 1.0 / 30, running: look.moves) { date in
+            // A mix of effects has no one loop to play, so it is sampled.
+            Clock(interval: 1.0 / 30, running: look.moves) { now in
+                let date = reduceMotion ? nil : now
                 switch coat {
                 case .mean: Color(look.rgb(at: date))
                 case .each:
