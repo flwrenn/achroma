@@ -488,6 +488,35 @@ struct LightStoreTests {
         #expect(link.writes == [hex("010100")])
     }
 
+    /// What a drop sets off runs as separate tasks, and the idle timer can run between any two of them. The drop cut
+    /// this write, so it is kept, and it waits for the app like the rest of the queue.
+    @Test(arguments: [true, false])
+    func aWriteADropCutIsKeptWhenTheIdleReleaseComesNext(dropIsHandledFirst: Bool) async {
+        light.setPower(false)
+        await eventually { link.writesWaiting == 1 }
+        store.setInUse(false)
+        await eventually { sleeper.isWaiting(for: .seconds(30)) }
+        if dropIsHandledFirst {
+            link.send(.disconnected(bulb, .unreachable))
+            await eventually { light.connection == .unreachable }
+            sleeper.fire(.seconds(30))
+            await eventually { link.disconnects == [bulb] }
+            link.completeWrite(throwing: .unreachable)
+        } else {
+            sleeper.fire(.seconds(30))
+            link.drop(bulb, .unreachable)
+        }
+        await eventually { light.lastWriteError == .unreachable }
+        for _ in 0..<50 { await Task.yield() }
+        #expect(link.connects == [bulb], "the bulb was taken back from the phone with no window open")
+
+        store.setInUse(true)
+        #expect(link.connects == [bulb, bulb])
+        link.send(.connected(bulb))
+        await eventually { link.writes.count == 2 }
+        #expect(link.writes.last == hex("010100"))
+    }
+
     @Test func aForgottenLightHasNothingLeftToSend() async {
         light.setPower(false)
         await eventually { link.writesWaiting == 1 }
