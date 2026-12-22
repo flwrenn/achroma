@@ -14,9 +14,9 @@ enum Ticking {
     }
 }
 
-/// One of the two ways a view animates on its own clock, ticking while `Ticking.moves`. Use it for anything computed
-/// per frame, such as the orb's live color. Each tick re-lays out and redraws the window, so for a loop of colors known in
-/// advance use a Core Animation loop as `EffectDot` does, which the window server plays with no work in the app.
+/// One of the two ways a view animates on its own clock, ticking while `Ticking.moves`. Use it only for what no loop can
+/// play, such as the color of two effects at once. Each tick re-lays out and redraws the window, so for a loop of colors
+/// known in advance use a Core Animation loop as `EffectView` does, which the window server plays with no work in the app.
 /// `scripts/check.sh lint` rejects `TimelineView`, `phaseAnimator`, `keyframeAnimator`, and `repeatForever` anywhere
 /// but here, and an explicit Core Animation animation or display link anywhere but in `EffectDot.swift`.
 struct Clock<Content: View>: View {
@@ -32,8 +32,16 @@ struct Clock<Content: View>: View {
         TimelineView(.animation(minimumInterval: interval, paused: !moves)) {
             content($0.date)
         }
-        // Pausing the clock still lets a bulb update start a fade in a hidden window or panel.
-        .transaction { transaction in
+    }
+}
+
+/// Skips every animation inside a window or panel that is off screen. Its clocks are paused then, but a bulb update
+/// could still start a fade.
+struct StillOffScreen: ViewModifier {
+    @Environment(\.isOnScreen) private var isOnScreen
+
+    func body(content: Content) -> some View {
+        content.transaction { transaction in
             guard !isOnScreen else { return }
             transaction.animation = nil
             transaction.disablesAnimations = true

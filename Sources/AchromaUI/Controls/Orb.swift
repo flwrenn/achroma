@@ -1,34 +1,7 @@
 import BulbKit
 import SwiftUI
 
-// MARK: Live color
-
-/// Gives its content the look of a light or a target, ticking only while an effect runs and a `Clock` may tick.
-struct LightTimeline<Content: View>: View {
-    private let effectRuns: Bool
-    private let look: @MainActor (Date) -> LightLook
-    private let content: (LightLook) -> Content
-
-    init(state: LightState?, @ViewBuilder content: @escaping (LightLook) -> Content) {
-        effectRuns = state?.showsEffect == true
-        look = { LightLook(state: state, date: $0) }
-        self.content = content
-    }
-
-    init(target: LightTarget?, @ViewBuilder content: @escaping (LightLook) -> Content) {
-        effectRuns = target?.lights.contains { $0.displayed?.showsEffect == true } == true
-        look = { LightLook(target: target, date: $0) }
-        self.content = content
-    }
-
-    var body: some View {
-        Clock(interval: 1.0 / 30, running: effectRuns) { content(look($0)) }
-    }
-}
-
-private extension LightState {
-    var showsEffect: Bool { isOn && effect != nil }
-}
+// MARK: Glow
 
 /// Where the orb sits, so the glow behind everything can center on it.
 struct OrbCenterKey: PreferenceKey {
@@ -69,7 +42,7 @@ private struct GlowLayer: View {
     var body: some View {
         ZStack {
             if readout == .known {
-                gradients
+                bloom
                     .opacity(look.glow)
                     .animation(.easeOut(duration: 0.5), value: look.glow)
                     .transition(Reveal.grow(from: 0.6, reduceMotion: reduceMotion))
@@ -78,25 +51,27 @@ private struct GlowLayer: View {
         .animation(Reveal.glow.animation(to: readout, reduceMotion: reduceMotion), value: readout)
     }
 
-    @ViewBuilder private var gradients: some View {
-        let c = look.color
-        ZStack {
-            switch spread {
-            case .window:
+    @ViewBuilder private var bloom: some View {
+        let c = Color.black
+        switch spread {
+        case .window:
+            LivePaint(look: look).frame(width: 1560, height: 1160).mask {
+                ZStack {
+                    EllipticalGradient(stops: [
+                        .init(color: c.opacity(0.1), location: 0), .init(color: c.opacity(0), location: 0.8),
+                    ])
+                    EllipticalGradient(stops: [
+                        .init(color: c.opacity(0.42), location: 0), .init(color: c.opacity(0.14), location: 0.55),
+                        .init(color: c.opacity(0), location: 1),
+                    ])
+                    .frame(width: 500, height: 460)
+                }
+            }
+        case .panel:
+            LivePaint(look: look).frame(width: 520, height: 340).mask {
                 EllipticalGradient(stops: [
-                    .init(color: c.opacity(0.1), location: 0), .init(color: .clear, location: 0.8),
+                    .init(color: c.opacity(0.34), location: 0), .init(color: c.opacity(0), location: 0.7),
                 ])
-                .frame(width: 1560, height: 1160)
-                EllipticalGradient(stops: [
-                    .init(color: c.opacity(0.42), location: 0), .init(color: c.opacity(0.14), location: 0.55),
-                    .init(color: .clear, location: 1),
-                ])
-                .frame(width: 500, height: 460)
-            case .panel:
-                EllipticalGradient(stops: [
-                    .init(color: c.opacity(0.34), location: 0), .init(color: .clear, location: 0.7),
-                ])
-                .frame(width: 520, height: 340)
             }
         }
     }
@@ -135,33 +110,52 @@ struct OrbFace: View {
     }
 
     @ViewBuilder private var face: some View {
-        let c = look.color
-        // Sized in fractions of the orb, so the shading follows the orb while its size animates.
-        let lit = EllipticalGradient(
-            stops: [
-                .init(color: .white.opacity(0.9), location: 0),
-                .init(color: c, location: 0.36),
-                .init(color: c.opacity(0.8), location: 0.72),
-                .init(color: c.opacity(0.6), location: 1),
-            ],
-            center: UnitPoint(x: 0.38, y: 0.32), startRadiusFraction: 0, endRadiusFraction: 0.92
-        )
-        let off = EllipticalGradient(
-            stops: [.init(color: Theme.offOrbLight, location: 0), .init(color: Theme.offOrbDark, location: 0.72)],
-            center: UnitPoint(x: 0.38, y: 0.32), startRadiusFraction: 0, endRadiusFraction: 0.92
-        )
+        let near = size * 0.27 * look.glow, far = size * 0.64 * look.glow
         ZStack {
-            Circle().fill(off)
+            Circle()
+                .fill(
+                    Self.shading([
+                        .init(color: Theme.offOrbLight, location: 0), .init(color: Theme.offOrbDark, location: 0.72),
+                    ])
+                )
                 .overlay(Circle().strokeBorder(.white.opacity(0.06), lineWidth: 1))
                 .opacity(look.isOn ? 0 : 1)
-            Circle().fill(lit)
-                .colorMultiply(Color(white: 0.55 + 0.45 * look.glow))
+            LivePaint(look: look)
+                .overlay(
+                    Self.shading([.init(color: .white, location: 0), .init(color: .white.opacity(0), location: 0.36)])
+                )
+                // Dims the paint and the highlight together. The mask below keeps it inside the orb.
+                .overlay(Color.black.opacity(0.45 * (1 - look.glow)))
+                .mask(silhouette)
                 .opacity(look.isOn ? 1 : 0)
         }
         .frame(width: size, height: size)
-        .shadow(color: c.opacity(look.isOn ? 0.6 : 0), radius: size * 0.27 * look.glow)
-        .shadow(color: c.opacity(look.isOn && halo ? 0.3 : 0), radius: size * 0.64 * look.glow)
+        // The paint is a square, and its mask does not keep clicks out of the corners.
+        .contentShape(Circle())
+        .liveShadow(look, opacity: look.isOn ? 0.6 : 0, radius: near) { silhouette }
+        .liveShadow(look, opacity: look.isOn && halo ? 0.3 : 0, radius: far) {
+            // The far shadow falls from the orb and its near shadow together.
+            ZStack {
+                silhouette.blur(radius: near).opacity(0.6)
+                silhouette
+            }
+        }
         .animation(.easeOut(duration: 0.5), value: look.isOn)
+    }
+
+    /// How solid the lit orb is, center to edge.
+    private var silhouette: some View {
+        Circle().fill(
+            Self.shading([
+                .init(color: .black.opacity(0.9), location: 0), .init(color: .black, location: 0.36),
+                .init(color: .black.opacity(0.8), location: 0.72), .init(color: .black.opacity(0.6), location: 1),
+            ]))
+    }
+
+    /// Sized in fractions of the orb, so the shading follows the orb while its size animates.
+    private static func shading(_ stops: [Gradient.Stop]) -> EllipticalGradient {
+        EllipticalGradient(
+            stops: stops, center: UnitPoint(x: 0.38, y: 0.32), startRadiusFraction: 0, endRadiusFraction: 0.92)
     }
 }
 

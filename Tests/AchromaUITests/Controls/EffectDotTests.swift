@@ -7,11 +7,11 @@ import Testing
 
 @MainActor
 struct EffectDotTests {
-    static func isMoving(_ view: DotView) -> Bool { view.layer?.sublayers?.first?.animationKeys()?.isEmpty == false }
+    static func isMoving(_ view: EffectView) -> Bool { view.layer?.sublayers?.first?.animationKeys()?.isEmpty == false }
 
     /// The effect rows are buttons. A click that lands on the dot must reach the row's button, not stop at the dot.
     @Test func aClickOnADotGoesToItsRow() {
-        let view = DotView()
+        let view = EffectView(.dot)
         #expect(view.hitTest(NSPoint(x: 5, y: 5)) == nil, "the dot took the click its effect button should get")
     }
 
@@ -20,7 +20,7 @@ struct EffectDotTests {
     @Test func aDotThatLeavesTheLayerTreeStillMovesWhenBack() {
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 50, height: 50), styleMask: [], backing: .buffered, defer: false)
-        let view = DotView()
+        let view = EffectView(.dot)
         window.contentView?.addSubview(view)
         view.show(.candle, speed: Effect.defaultSpeed, moving: true)
         CATransaction.flush()
@@ -36,7 +36,7 @@ struct EffectDotTests {
     @Test func aLateCommitStillShowsWhatTheClockShows() throws {
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 50, height: 50), styleMask: [], backing: .buffered, defer: false)
-        let view = DotView()
+        let view = EffectView(.dot)
         window.contentView?.addSubview(view)
         CATransaction.begin()
         view.show(.prism, speed: Effect.defaultSpeed, moving: true)
@@ -50,7 +50,7 @@ struct EffectDotTests {
         #expect(gap * 255 < 3, "the dot is \(gap * 255)/255 off the orb after a commit 250 ms late")
     }
 
-    static func loop(of view: DotView) -> CAKeyframeAnimation? {
+    static func loop(of view: EffectView) -> CAKeyframeAnimation? {
         view.layer?.sublayers?.first?.animation(forKey: "backgroundColor") as? CAKeyframeAnimation
     }
 
@@ -70,7 +70,7 @@ struct EffectDotTests {
     }
 
     /// How far the dot's color is from the orb's at this moment, in 255ths.
-    static func gapFromClock(_ view: DotView, _ effect: Effect, speed: UInt8) throws -> Double {
+    static func gapFromClock(_ view: EffectView, _ effect: Effect, speed: UInt8) throws -> Double {
         let shown = try #require(view.layer?.sublayers?.first?.presentation()?.backgroundColor?.components)
         let clock = effect.preview(at: EffectClock.time(.now, speed: speed))
         return max(abs(shown[0] - clock.r), abs(shown[1] - clock.g), abs(shown[2] - clock.b)) * 255
@@ -80,7 +80,7 @@ struct EffectDotTests {
     @Test(arguments: ClockJump.allCases) func aClockJumpBringsTheDotBackToTheOrb(jump: ClockJump) throws {
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 50, height: 50), styleMask: [], backing: .buffered, defer: false)
-        let view = DotView()
+        let view = EffectView(.dot)
         window.contentView?.addSubview(view)
         view.show(.prism, speed: Effect.defaultSpeed, moving: true)
         CATransaction.flush()
@@ -97,10 +97,25 @@ struct EffectDotTests {
         #expect(gap < 3, "the dot is \(gap)/255 off the orb after the \(jump)")
     }
 
+    /// The orb, its glow, and the brightness pill are cut out of a field. A field smaller than its view leaves them dark.
+    @Test func aFieldFillsItsViewAsTheViewChangesSize() throws {
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 400, height: 100), styleMask: [], backing: .buffered, defer: false)
+        let view = EffectView(.field)
+        window.contentView?.addSubview(view)
+        view.show(.prism, speed: Effect.defaultSpeed, moving: true)
+        for size in [CGSize(width: 250, height: 44), .zero, CGSize(width: 90, height: 60)] {
+            view.setFrameSize(size)
+            CATransaction.flush()
+            #expect(view.layer?.sublayers?.first?.frame == CGRect(origin: .zero, size: size))
+        }
+        #expect(try Self.gapFromClock(view, .prism, speed: Effect.defaultSpeed) < 3)
+    }
+
     /// `PreviewLoopTests` checks the loop played in straight lines from color to color and back to the first. This is
     /// the dot playing it that way.
     @Test func aDotPlaysItsLoopTheWayTheLoopTestsAssume() throws {
-        let view = DotView()
+        let view = EffectView(.dot)
         view.show(.sparkle, speed: Effect.defaultSpeed, moving: true)
         let animation = try #require(Self.loop(of: view))
         let values = try #require(animation.values as? [CGColor])
@@ -115,7 +130,7 @@ struct EffectDotTests {
     @Test func aSpeedChangeKeepsTheLoopAndMovesToTheNewSpeed() throws {
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 50, height: 50), styleMask: [], backing: .buffered, defer: false)
-        let view = DotView()
+        let view = EffectView(.dot)
         window.contentView?.addSubview(view)
         view.show(.prism, speed: Effect.defaultSpeed, moving: true)
         CATransaction.flush()

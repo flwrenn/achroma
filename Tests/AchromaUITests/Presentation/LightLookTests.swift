@@ -7,11 +7,19 @@ import Testing
 struct LightLookTests {
     let red = RGB(r: 1, g: 0, b: 0), yellow = RGB(r: 1, g: 1, b: 0), green = RGB(r: 0, g: 1, b: 0)
     let cyan = RGB(r: 0, g: 1, b: 0.9), blue = RGB(r: 0, g: 0, b: 1), magenta = RGB(r: 1, g: 0, b: 1)
-    let warm = ColorMath.rgb(kelvin: 2700)
+    let warm = LightColor.white(Mireds(kelvin: 2700)).rgb
+    let candle = RunningEffect(effect: .candle)
+    let now = Date(timeIntervalSinceReferenceDate: 1234.5)
 
-    func look(_ color: LightColor, on: Bool = true, percent: Double = 100) -> LightLook {
-        LightLook(
-            state: LightState(isOn: on, brightness: Brightness(percent: percent), color: color), date: .distantPast)
+    func look(
+        _ color: LightColor = .white(Mireds(kelvin: 2700)), on: Bool = true, percent: Double = 100,
+        effect: RunningEffect? = nil
+    ) -> LightLook {
+        LightLook(state: LightState(isOn: on, brightness: Brightness(percent: percent), color: color, effect: effect))
+    }
+
+    func group(_ members: LightLook...) -> LightLook {
+        LightLook(members: members, brightness: Brightness(percent: 50))
     }
 
     @Test func colorsAreOrderedAroundTheWheelFromBlueThroughRedToCyan() {
@@ -23,39 +31,77 @@ struct LightLookTests {
     }
 
     @Test func oneLightFillsWithItsOwnColor() {
-        let shown = look(.white(Mireds(kelvin: 2700)), percent: 50)
-        #expect(shown.fill == [shown.rgb])
-        #expect(look(.white(Mireds(kelvin: 2700)), on: false).fill == [LightLook.offRGB])
+        let shown = look(percent: 50)
+        #expect(shown.rgb(at: now) == warm)
+        #expect(shown.fill(at: now) == [warm])
+        #expect(look(on: false).fill(at: now) == [LightLook.offRGB])
     }
 
     @Test func severalLightsGlowInTheMeanOfThoseThatAreOnAndFillWithEachOfTheirColors() {
-        let members = [
-            look(.color(HueSaturation(hue: 0, saturation: 1))), look(.white(Mireds(kelvin: 6500)), on: false),
-            look(.color(HueSaturation(hue: 240, saturation: 1))),
-        ]
-        let group = LightLook(members: members, brightness: Brightness(percent: 50))
+        let first = look(.color(HueSaturation(hue: 0, saturation: 1)))
+        let last = look(.color(HueSaturation(hue: 240, saturation: 1)))
+        let group = group(first, look(.white(Mireds(kelvin: 6500)), on: false), last)
+        let (a, b) = (first.rgb(at: now), last.rgb(at: now))
         #expect(group.isOn)
-        #expect(abs(group.rgb.r - (members[0].rgb.r + members[2].rgb.r) / 2) < 1e-9)
-        #expect(abs(group.rgb.b - (members[0].rgb.b + members[2].rgb.b) / 2) < 1e-9)
+        #expect(abs(group.rgb(at: now).r - (a.r + b.r) / 2) < 1e-9)
+        #expect(abs(group.rgb(at: now).b - (a.b + b.b) / 2) < 1e-9)
         #expect(
-            group.fill == [members[2].rgb, members[0].rgb],
+            group.fill(at: now) == [b, a],
             "the light that is off lent its color, or the order is not by hue")
-        #expect(abs(group.glow - look(.white(Mireds(kelvin: 2700)), percent: 50).glow) < 1e-9)
+        #expect(abs(group.glow - look(percent: 50).glow) < 1e-9)
     }
 
     @Test func oneOfSeveralLightsOnFillsSolid() {
-        let members = [look(.white(Mireds(kelvin: 2700))), look(.white(Mireds(kelvin: 6500)), on: false)]
-        let group = LightLook(members: members, brightness: Brightness(percent: 100))
-        #expect(group.fill == [members[0].rgb])
-        #expect(group.rgb == members[0].rgb)
+        let group = group(look(), look(.white(Mireds(kelvin: 6500)), on: false))
+        #expect(group.fill(at: now) == [warm])
+        #expect(group.rgb(at: now) == warm)
     }
 
     @Test func severalLightsAllOffLookOff() {
-        let group = LightLook(
-            members: [look(.white(Mireds(kelvin: 2700)), on: false), look(.white(Mireds(kelvin: 6500)), on: false)],
-            brightness: Brightness(percent: 80))
+        let group = group(look(on: false), look(.white(Mireds(kelvin: 6500)), on: false))
         #expect(!group.isOn)
         #expect(group.glow == 0)
-        #expect(group.rgb == LightLook.offRGB)
+        #expect(group.rgb(at: now) == LightLook.offRGB)
+    }
+
+    // MARK: Effects
+
+    /// The window server plays a loop. A color that moves without one is sampled in the app 30 times a second, which
+    /// takes about 40% of a core.
+    @Test func lightsPlayingOneEffectTogetherAreOneLoop() {
+        let playing = look(effect: candle)
+        #expect(playing.loop == candle)
+        #expect(group(playing, playing).loop == candle)
+        #expect(group(playing, look(on: false)).loop == candle, "a light that is off broke the loop")
+    }
+
+    @Test func aMixOfEffectsMovesWithoutALoop() {
+        let playing = look(effect: candle)
+        let others = [
+            look(), look(effect: RunningEffect(effect: .prism)), look(effect: RunningEffect(effect: .candle, speed: 1)),
+        ]
+        for other in others {
+            for mix in [group(playing, other), group(other, playing)] {
+                #expect(mix.loop == nil)
+                #expect(mix.moves)
+            }
+        }
+    }
+
+    @Test func aStillOrDarkLightDoesNotMove() {
+        for still in [look(), look(on: false, effect: candle), group(look(), look())] {
+            #expect(still.loop == nil)
+            #expect(!still.moves)
+        }
+    }
+
+    @Test func aMixBlendsEachEffectWhereItsOwnClockIs() {
+        let prism = RunningEffect(effect: .prism, speed: 40)
+        let a = Effect.candle.preview(at: EffectClock.time(now, speed: candle.speed))
+        let b = Effect.prism.preview(at: EffectClock.time(now, speed: 40))
+        let mix = group(look(effect: candle), look(effect: prism)).rgb(at: now)
+        #expect(abs(mix.r - (a.r + b.r) / 2) < 1e-9)
+        #expect(abs(mix.g - (a.g + b.g) / 2) < 1e-9)
+        #expect(abs(mix.b - (a.b + b.b) / 2) < 1e-9)
     }
 }

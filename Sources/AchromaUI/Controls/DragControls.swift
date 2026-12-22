@@ -69,10 +69,11 @@ struct BrightnessPill: View {
             let fill = cap + fraction * (width - cap)
             let knob = max(fill - cap * 0.62 - 3, cap * 0.38)
             ZStack(alignment: .leading) {
-                Theme.track
+                Theme.track.clipShape(Capsule())
                 if known {
                     // Fills from empty to the level, with the knob riding the edge.
-                    Rectangle().fill(look.fillStyle).frame(width: fill)
+                    LivePaint(look: look, coat: .each).frame(width: fill)
+                        .cut(alignment: .leading) { Capsule().frame(width: width) }
                         .transition(reduceMotion ? .opacity : .unroll)
                     RoundedRectangle(cornerRadius: 3)
                         .fill(Theme.base.opacity(0.4))
@@ -81,11 +82,16 @@ struct BrightnessPill: View {
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: cap * 0.38 - knob)))
                 }
             }
-            .clipShape(Capsule())
+            .liveShadow(look, opacity: known && look.isOn ? 0.25 : 0, radius: height * 0.34 * look.glow) {
+                ZStack(alignment: .leading) {
+                    Theme.track
+                    Color.black.frame(width: fill)
+                }
+                .clipShape(Capsule())
+            }
             .animation(Reveal.brightness.animation(to: readout, reduceMotion: reduceMotion), value: readout)
         }
         .frame(height: height)
-        .shadow(color: known ? look.color.opacity(look.isOn ? 0.25 : 0) : .clear, radius: height * 0.34 * look.glow)
         .animation(Reveal.brightness.animation(to: readout, reduceMotion: reduceMotion), value: readout)
     }
 }

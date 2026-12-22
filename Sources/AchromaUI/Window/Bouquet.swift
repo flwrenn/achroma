@@ -37,14 +37,14 @@ struct Bouquet: View {
         ZStack {
             ForEach(Array(zip(lights, layout.centers)), id: \.0.id) { light, center in
                 let isOn = light.displayed?.isOn == true
-                LightTimeline(state: light.displayed) { look in
-                    OrbFace(look: look, size: size * layout.scale, halo: false)
-                }
-                // Each light's own: they report one after another.
-                .environment(\.readout, Readout(light))
-                .blendMode(isOn ? .screen : .normal)
-                .offset(x: center.x * size, y: center.y * size)
-                .zIndex(isOn ? 1 : 0)
+                OrbFace(look: LightLook(state: light.displayed), size: size * layout.scale, halo: false)
+                    // Each light's own: they report one after another.
+                    .environment(\.readout, Readout(light))
+                    // An orb and its shadow blend as one. Apart, the light of both would add up.
+                    .compositingGroup()
+                    .blendMode(isOn ? .screen : .normal)
+                    .offset(x: center.x * size, y: center.y * size)
+                    .zIndex(isOn ? 1 : 0)
             }
         }
         .frame(width: size, height: size)
@@ -63,10 +63,8 @@ struct TargetFace: View {
         case .all:
             Bouquet(lights: target.lights, size: size)
         case .light:
-            LightTimeline(state: target.displayed) { look in
-                OrbFace(look: look, size: size, halo: halo)
-            }
-            .environment(\.readout, Readout(target))
+            OrbFace(look: LightLook(state: target.displayed), size: size, halo: halo)
+                .environment(\.readout, Readout(target))
         }
     }
 }

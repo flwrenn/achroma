@@ -37,8 +37,11 @@ struct StatusLabel: View {
     @ViewBuilder private var dot: some View {
         switch tone {
         case .live:
-            let c = look.isOn ? look.color : Theme.secondary
-            Circle().fill(c).shadow(color: c.opacity(look.isOn ? 0.8 : 0), radius: 4)
+            if look.isOn {
+                LiveDot(look: look, glow: 0.8, radius: 4)
+            } else {
+                Circle().fill(Theme.secondary)
+            }
         case .pending:
             Circle().strokeBorder(Theme.secondary, lineWidth: 1.5).modifier(Pulse())
         case .problem:
@@ -106,9 +109,11 @@ struct PowerSwitch: View {
         Button(action: action) {
             ZStack {
                 if readout == .known {
-                    Capsule()
-                        .fill(isOn ? look.fillStyle : AnyShapeStyle(Theme.text.opacity(0.16)))
-                        .transition(.opacity)
+                    ZStack {
+                        Capsule().fill(Theme.text.opacity(0.16)).opacity(isOn ? 0 : 1)
+                        LivePaint(look: look, coat: .each).cut { Capsule() }.opacity(isOn ? 1 : 0)
+                    }
+                    .transition(.opacity)
                     // The thumb comes from the middle, where it says neither on nor off.
                     Circle().fill(isOn ? .white : Theme.text).frame(width: 18, height: 18).padding(2)
                         .frame(maxWidth: .infinity, alignment: isOn ? .trailing : .leading)

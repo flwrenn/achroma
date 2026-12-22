@@ -78,7 +78,7 @@ struct LightsSidebar: View {
                     // Drawn a little past the swatch's box, as the bouquet's orbs are small at this size.
                     Bouquet(lights: target.lights, size: 18).padding(-2)
                 case .light:
-                    LightTimeline(state: target.displayed) { Swatch(rgb: $0.rgb, size: 14) }
+                    LiveDot(look: LightLook(state: target.displayed), glow: 0.7, radius: 5)
                         .readoutFace(readout, size: 14)
                 }
                 Text(target.name)

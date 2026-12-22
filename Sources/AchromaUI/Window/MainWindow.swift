@@ -21,58 +21,58 @@ struct MainWindow: View {
 
     var body: some View {
         let presentation = Presentation(store: store, adding: presence.addingLight)
-        LightTimeline(target: store.target) { look in
-            VStack(spacing: 0) {
-                header(presentation, look)
-                if let alert = presentation.alert {
-                    HStack(spacing: 10) {
-                        Text(alert).foregroundStyle(Theme.alert)
-                        TextLink(title: "Try again") { store.target?.retryUnreachable() }
-                    }
+        let look = LightLook(target: store.target)
+        VStack(spacing: 0) {
+            header(presentation, look)
+            if let alert = presentation.alert {
+                HStack(spacing: 10) {
+                    Text(alert).foregroundStyle(Theme.alert)
+                    TextLink(title: "Try again") { store.target?.retryUnreachable() }
+                }
+                .font(.system(size: 13))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 28)
+                .padding(.top, 8)
+            }
+            if let hint = presentation.pairingHint, case .controls = presentation.stage {
+                Text(hint)
                     .font(.system(size: 13))
+                    .foregroundStyle(Theme.alert)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 28)
                     .padding(.top, 8)
-                }
-                if let hint = presentation.pairingHint, case .controls = presentation.stage {
-                    Text(hint)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.alert)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 28)
-                        .padding(.top, 8)
-                }
-                GeometryReader { proxy in
-                    let mainWidth = frozenMainWidth ?? max(0, proxy.size.width - openWidth)
-                    HStack(alignment: .top, spacing: 0) {
-                        if isShown(.lights) {
-                            LightsSidebar()
-                                .frame(width: Sidebar.lights.width)
-                                .frame(maxHeight: .infinity, alignment: .top)
-                                .overlay(alignment: .trailing) { Theme.hairline.frame(width: 1) }
-                        }
-                        mainColumn(presentation, look)
-                            .frame(width: mainWidth)
-                            .frame(maxHeight: .infinity)
-                        if isShown(.scenes) {
-                            sidebar(presentation)
-                                .frame(width: Sidebar.scenes.width)
-                                .frame(maxHeight: .infinity, alignment: .top)
-                                .overlay(alignment: .leading) { Theme.hairline.frame(width: 1) }
-                        }
-                    }
-                    // The window grows on the animating sidebar's edge, so the row holds on to the other one.
-                    .frame(width: proxy.size.width, alignment: animating == .lights ? .trailing : .leading)
-                }
-                // Clip sideways only: a sidebar slides past the window edge, while the orb's bloom must be free to
-                // spill above the columns. A plain `.clipped()` cut it into a hard line in short windows.
-                .mask(Rectangle().padding(.vertical, -400))
-                .padding(.top, 12)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .glow(look, presentation.readout, spread: .window)
-            .background(Theme.base.ignoresSafeArea())
+            GeometryReader { proxy in
+                let mainWidth = frozenMainWidth ?? max(0, proxy.size.width - openWidth)
+                HStack(alignment: .top, spacing: 0) {
+                    if isShown(.lights) {
+                        LightsSidebar()
+                            .frame(width: Sidebar.lights.width)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .overlay(alignment: .trailing) { Theme.hairline.frame(width: 1) }
+                    }
+                    mainColumn(presentation, look)
+                        .frame(width: mainWidth)
+                        .frame(maxHeight: .infinity)
+                    if isShown(.scenes) {
+                        sidebar(presentation)
+                            .frame(width: Sidebar.scenes.width)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .overlay(alignment: .leading) { Theme.hairline.frame(width: 1) }
+                    }
+                }
+                // The window grows on the animating sidebar's edge, so the row holds on to the other one.
+                .frame(width: proxy.size.width, alignment: animating == .lights ? .trailing : .leading)
+            }
+            // Clip sideways only: a sidebar slides past the window edge, while the orb's bloom must be free to
+            // spill above the columns. A plain `.clipped()` cut it into a hard line in short windows.
+            .mask(Rectangle().padding(.vertical, -400))
+            .padding(.top, 12)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .glow(look, presentation.readout, spread: .window)
+        .background(Theme.base.ignoresSafeArea())
+        .modifier(StillOffScreen())
         // A sidebar's width joins the minimum only once it has finished opening, so the animation is never clamped.
         .frame(
             minWidth: Theme.mainMinWidth + width(of: Sidebar.allCases.filter { isOpen($0) && animating != $0 }),

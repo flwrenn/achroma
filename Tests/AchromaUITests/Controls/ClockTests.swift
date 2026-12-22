@@ -21,7 +21,7 @@ struct TickingTests {
 }
 
 @MainActor
-struct LightTimelineTests {
+struct StillOffScreenTests {
     private struct Probe: NSViewRepresentable {
         let observe: (Transaction) -> Void
 
@@ -32,15 +32,14 @@ struct LightTimelineTests {
     @Test(arguments: [false, true])
     func onlyOnScreenContentAnimates(onScreen: Bool) throws {
         var received: Transaction?
-        let timeline = LightTimeline(target: nil) { _ in
-            Probe { received = $0 }
-        }
-        .environment(\.isOnScreen, onScreen)
-        .transaction {
-            $0.animation = .linear
-            $0.disablesAnimations = false
-        }
-        _ = NSHostingView(rootView: timeline).fittingSize
+        let window = Probe { received = $0 }
+            .modifier(StillOffScreen())
+            .environment(\.isOnScreen, onScreen)
+            .transaction {
+                $0.animation = .linear
+                $0.disablesAnimations = false
+            }
+        _ = NSHostingView(rootView: window).fittingSize
         let transaction = try #require(received)
         #expect(transaction.disablesAnimations == !onScreen)
         #expect(transaction.animation == (onScreen ? .linear : nil))

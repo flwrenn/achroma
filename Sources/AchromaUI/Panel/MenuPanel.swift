@@ -16,53 +16,53 @@ struct MenuPanel: View {
 
     var body: some View {
         let presentation = Presentation(store: store)
-        LightTimeline(target: store.target) { look in
-            VStack(alignment: .leading, spacing: 0) {
-                switch presentation.stage {
-                case let .controls(state):
-                    controls(state, look, name: presentation.name, readout: presentation.readout)
-                case .choose, .add:
-                    BulbChooser(compact: true)
-                case let .message(message):
-                    // The panel has no other way to another light, so the rows stay above what ails this one.
-                    if store.lights.count > 1, message.concernsTarget {
-                        targetRows
-                        Theme.hairline.frame(height: 1).padding(.top, 8).padding(.bottom, 12)
-                    }
-                    StageMessageView(message: message, presentation: presentation, compact: true)
+        let look = LightLook(target: store.target)
+        VStack(alignment: .leading, spacing: 0) {
+            switch presentation.stage {
+            case let .controls(state):
+                controls(state, look, name: presentation.name, readout: presentation.readout)
+            case .choose, .add:
+                BulbChooser(compact: true)
+            case let .message(message):
+                // The panel has no other way to another light, so the rows stay above what ails this one.
+                if store.lights.count > 1, message.concernsTarget {
+                    targetRows
+                    Theme.hairline.frame(height: 1).padding(.top, 8).padding(.bottom, 12)
                 }
-                if let hint = presentation.pairingHint, case .controls = presentation.stage {
-                    Text(hint)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 10)
+                StageMessageView(message: message, presentation: presentation, compact: true)
+            }
+            if let hint = presentation.pairingHint, case .controls = presentation.stage {
+                Text(hint)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 10)
+            }
+            // The status shares the footer row so a passing "Connecting…" does not resize the panel.
+            HStack(spacing: 8) {
+                if !presentation.isQuiet {
+                    StatusLabel(text: presentation.status, tone: presentation.tone, look: look)
+                        .padding(.leading, 4)
                 }
-                // The status shares the footer row so a passing "Connecting…" does not resize the panel.
-                HStack(spacing: 8) {
-                    if !presentation.isQuiet {
-                        StatusLabel(text: presentation.status, tone: presentation.tone, look: look)
-                            .padding(.leading, 4)
-                    }
-                    Spacer(minLength: 0)
-                    // The message stage carries its own Try again; this one is for controls kept on screen.
-                    if presentation.alert != nil, case .controls = presentation.stage {
-                        TextLink(title: "Try again") { store.target?.retryUnreachable() }
-                            .fixedSize()
-                    }
-                    TextLink(title: "Open Achroma", action: openMainWindow)
+                Spacer(minLength: 0)
+                // The message stage carries its own Try again; this one is for controls kept on screen.
+                if presentation.alert != nil, case .controls = presentation.stage {
+                    TextLink(title: "Try again") { store.target?.retryUnreachable() }
                         .fixedSize()
                 }
-                .padding(.top, 10)
-                .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
-                .padding(.top, 6)
+                TextLink(title: "Open Achroma", action: openMainWindow)
+                    .fixedSize()
             }
-            .padding(EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14))
-            .frame(width: 320)
-            .glow(look, presentation.readout, spread: .panel)
-            .background(Theme.base)
+            .padding(.top, 10)
+            .overlay(alignment: .top) { Theme.hairline.frame(height: 1) }
+            .padding(.top, 6)
         }
+        .padding(EdgeInsets(top: 12, leading: 14, bottom: 8, trailing: 14))
+        .frame(width: 320)
+        .glow(look, presentation.readout, spread: .panel)
+        .background(Theme.base)
+        .modifier(StillOffScreen())
         .foregroundStyle(Theme.text)
         .fontDesign(.rounded)
         .preferredColorScheme(.dark)
@@ -165,10 +165,9 @@ struct MenuPanel: View {
                         // A switch here would take a press it cannot send. Choosing the row shows how to pair.
                         Text(blocked).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                     } else {
-                        LightTimeline(target: target) { look in
-                            PowerSwitch(isOn: look.isOn, look: look, label: target.name) { target.togglePower() }
-                        }
-                        .readout(Readout(target))
+                        let look = LightLook(target: target)
+                        PowerSwitch(isOn: look.isOn, look: look, label: target.name) { target.togglePower() }
+                            .readout(Readout(target))
                     }
                 }
                 .padding(.vertical, 5)

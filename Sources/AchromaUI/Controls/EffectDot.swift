@@ -12,20 +12,44 @@ struct EffectDot: NSViewRepresentable {
     let effect: Effect
     let speed: UInt8
 
-    func makeNSView(context: Context) -> DotView { DotView() }
+    func makeNSView(context: Context) -> EffectView { EffectView(.dot) }
 
-    func updateNSView(_ view: DotView, context: Context) {
+    func updateNSView(_ view: EffectView, context: Context) {
         view.show(effect, speed: speed, moving: !context.environment.accessibilityReduceMotion)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: DotView, context: Context) -> CGSize? {
-        CGSize(width: DotView.size, height: DotView.size)
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: EffectView, context: Context) -> CGSize? {
+        CGSize(width: EffectView.dotSize, height: EffectView.dotSize)
     }
 }
 
-final class DotView: NSView {
-    static let size: CGFloat = 10
+/// A rectangle of a running effect's color, as big as it is offered. `LivePaint` cuts the orb and its glow out of it.
+struct EffectTint: NSViewRepresentable {
+    let running: RunningEffect
 
+    func makeNSView(context: Context) -> EffectView { EffectView(.field) }
+
+    func updateNSView(_ view: EffectView, context: Context) {
+        view.show(running.effect, speed: running.speed, moving: !context.environment.accessibilityReduceMotion)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: EffectView, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}
+
+/// Plays an effect's color as a Core Animation loop.
+final class EffectView: NSView {
+    enum Shape {
+        /// A round light with the glow of `Swatch`.
+        case dot
+        /// The whole view, with no glow.
+        case field
+    }
+
+    static let dotSize: CGFloat = 10
+
+    private let shape: Shape
     private let dot = CALayer()
     private var shown: Shown?
     /// Kept so a dot that goes still under Reduce Motion and moves again does not sample its loop again. Building all
@@ -38,16 +62,21 @@ final class DotView: NSView {
         let moving: Bool
     }
 
-    init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: Self.size, height: Self.size))
+    init(_ shape: Shape) {
+        self.shape = shape
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.dotSize, height: Self.dotSize))
         wantsLayer = true
         layer?.masksToBounds = false
-        // The glow of `Swatch`.
         dot.frame = bounds
-        dot.cornerRadius = Self.size / 2
-        dot.shadowRadius = 5
-        dot.shadowOpacity = 0.7
-        dot.shadowOffset = .zero
+        switch shape {
+        case .dot:
+            dot.cornerRadius = Self.dotSize / 2
+            dot.shadowRadius = 5
+            dot.shadowOpacity = 0.7
+            dot.shadowOffset = .zero
+        case .field:
+            dot.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        }
         layer?.addSublayer(dot)
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(restartFromClock(_:)), name: NSWorkspace.didWakeNotification, object: nil)
@@ -106,7 +135,7 @@ final class DotView: NSView {
             loop = (effect, preview, (preview.colors + preview.colors.prefix(1)).map(cgColor))
         }
         guard let (_, preview, colors) = loop else { return }
-        for keyPath in ["backgroundColor", "shadowColor"] {
+        for keyPath in shape == .dot ? ["backgroundColor", "shadowColor"] : ["backgroundColor"] {
             let animation = CAKeyframeAnimation(keyPath: keyPath)
             animation.values = colors
             animation.calculationMode = .linear
