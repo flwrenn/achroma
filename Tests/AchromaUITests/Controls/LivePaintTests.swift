@@ -56,10 +56,14 @@ struct LivePaintTests {
         #expect(clicks == 0)
     }
 
-    @Test(arguments: looks) func thePowerSwitchTakesAClick(look: LightLook) {
+    /// The colored track left of the thumb, and a corner outside the capsule.
+    @Test(arguments: looks, [(CGSize(width: -12, height: 0), 1), (CGSize(width: -18, height: 10), 0)])
+    func thePowerSwitchTakesClicksOnItsCapsule(look: LightLook, spot: (offset: CGSize, clicks: Int)) {
         var clicks = 0
-        click(PowerSwitch(isOn: true, look: look) { clicks += 1 }, size: CGSize(width: 60, height: 40))
-        #expect(clicks == 1)
+        click(
+            PowerSwitch(isOn: true, look: look) { clicks += 1 }, size: CGSize(width: 60, height: 40),
+            offset: spot.offset)
+        #expect(clicks == spot.clicks)
     }
 
     /// The window's header lines up its title and status by their text, and the status starts with a live dot.
