@@ -35,8 +35,8 @@ struct Clock<Content: View>: View {
     }
 }
 
-/// Skips every animation inside a window or panel that is off screen. Its clocks are paused then, but a bulb update
-/// could still start a fade.
+/// Skips every SwiftUI animation inside a window or panel that is off screen. Its clocks are paused then, but a bulb
+/// update could still start a fade. The Core Animation loops of an effect play on, which costs nothing there.
 struct StillOffScreen: ViewModifier {
     @Environment(\.isOnScreen) private var isOnScreen
 
