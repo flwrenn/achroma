@@ -85,6 +85,12 @@ public final class Light: Identifiable {
     private var pending: LightPatch?
     /// The write the bulb has not acknowledged yet. Its values may not be on the bulb, so nothing confirms them.
     private var inFlight: LightPatch?
+    /// The write now queued or in flight is one that a drop cut off, with nothing asked since. A second cut gives it up,
+    /// or a bulb that drops at every write would be connected and dropped without end.
+    private var isResending = false
+    /// `release` or `forget` cut the write in flight, not a drop, so it is not sent again: by the time the app opens, the
+    /// phone may have changed the light.
+    private var givesUpInFlight = false
     /// Requested values not yet confirmed by the bulb, laid over `reported` in `displayed`.
     private var target = LightPatch()
     /// Each field's running expiry. A new intent or a newer expiry replaces the token, voiding the old timer.
@@ -164,6 +170,7 @@ public final class Light: Identifiable {
         target = target.merged(
             with: LightPatch(isOn: patch.isOn, brightness: patch.brightness, color: patch.color, effect: patch.effect))
         pending = pending.map { $0.merged(with: patch) } ?? patch
+        isResending = false
         flush()
         // The idle release may still be finishing a write it cut off, and that write leaves the queue for the app.
         // This intent is the user acting, so it reconnects now instead of waiting behind the write.
@@ -178,6 +185,7 @@ public final class Light: Identifiable {
         }
         pending = nil
         inFlight = patch
+        givesUpInFlight = false
         let token = connectToken
         Task {
             do {
@@ -193,6 +201,10 @@ public final class Light: Identifiable {
     private func writeFinished(_ patch: LightPatch, token: Int, error: LinkError?) {
         inFlight = nil
         lastWriteError = error
+        // The link died under this write, so it goes back in the queue for the next connection. Every value in it says
+        // outright what the light should be, so it does no harm if the bulb had already taken it.
+        isResending = error == .unreachable && !givesUpInFlight && !isResending
+        if isResending { pending = pending.map(patch.merged(with:)) ?? patch }
         let superseded = pending?.movedFields ?? []
         let settled = patch.movedFields.subtracting(superseded)
         if let error {
@@ -302,11 +314,13 @@ public final class Light: Identifiable {
         case .connecting, .connected, .noReport: connection = .idle
         case .waitingForBluetooth, .needsPairing, .unreachable, .idle: break
         }
+        givesUpInFlight = true
         link?.disconnect(id)
     }
 
     func forget() {
         reportDeadline = nil
+        givesUpInFlight = true
         link?.disconnect(id)
         link = nil
         heldPowerToggle = false
