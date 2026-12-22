@@ -84,13 +84,10 @@ public final class Light: Identifiable {
     /// Intents collected while a write is in flight, sent as one write when it finishes.
     private var pending: LightPatch?
     /// The write the bulb has not acknowledged yet. Its values may not be on the bulb, so nothing confirms them.
-    private var inFlight: LightPatch?
+    private var inFlight: Write?
     /// The write now queued or in flight is one that a drop cut off, with nothing asked since. A second cut gives it up,
-    /// or a bulb that drops at every write would be connected and dropped without end.
+    /// or a bulb that drops at every write would be connected and dropped without end. The next intent clears it.
     private var isResending = false
-    /// The last session the idle release closed. A write it cut there is not sent again: by the time the app opens, the
-    /// phone may have changed the light.
-    private var releasedToken: Int?
     /// Requested values not yet confirmed by the bulb, laid over `reported` in `displayed`.
     private var target = LightPatch()
     /// Each field's running expiry. A new intent or a newer expiry replaces the token, voiding the old timer.
@@ -105,6 +102,15 @@ public final class Light: Identifiable {
     private var heldPowerToggle = false
     /// Identifies the connection whose events, first read and write failures still apply.
     private(set) var connectToken = 0
+
+    private struct Write {
+        let patch: LightPatch
+        /// `connectToken` when it went out.
+        let token: Int
+        /// The idle release cut it off, so it is not sent again: by the time the app opens, the phone may have changed
+        /// the light.
+        var wasReleased = false
+    }
 
     init(
         id: BulbID,
@@ -184,30 +190,28 @@ public final class Light: Identifiable {
             return
         }
         pending = nil
-        inFlight = patch
-        let token = connectToken
+        inFlight = Write(patch: patch, token: connectToken)
         Task {
             do {
                 try await link.write(HueCodec.encode(patch), to: id)
-                writeFinished(patch, token: token, error: nil)
+                writeFinished(error: nil)
             } catch {
-                writeFinished(patch, token: token, error: error as? LinkError ?? .other(String(describing: error)))
+                writeFinished(error: error as? LinkError ?? .other(String(describing: error)))
             }
         }
     }
 
-    /// - Parameter token: `connectToken` when the write went out.
-    private func writeFinished(_ patch: LightPatch, token: Int, error: LinkError?) {
+    private func writeFinished(error: LinkError?) {
+        guard let write = inFlight else { return }
+        let patch = write.patch
         inFlight = nil
         lastWriteError = error
         // The link died under this write, so it goes back in the queue for the next connection. Every value in it says
         // outright what the light should be, so it does no harm if the bulb had already taken it.
-        if error == .unreachable, token != releasedToken, link != nil, !isResending {
+        if error == .unreachable, !write.wasReleased, link != nil, !isResending {
             // What was asked meanwhile goes out with it, and gets a second try of its own.
             isResending = pending == nil
             pending = pending.map(patch.merged(with:)) ?? patch
-        } else {
-            isResending = false
         }
         let superseded = pending?.movedFields ?? []
         let settled = patch.movedFields.subtracting(superseded)
@@ -223,7 +227,7 @@ public final class Light: Identifiable {
         }
         // A dead link fails the write before its `.disconnected` arrives. Flushing now would hand the queued intents
         // to that link, so they wait for the event. A write from an earlier connection says nothing about this one.
-        if error == .unreachable, connection == .connected, token == connectToken { return }
+        if error == .unreachable, connection == .connected, write.token == connectToken { return }
         // The idle release cut this write off. What is queued waits for the app to open, because a reconnect for it
         // would take the bulb back from the phone with no window open.
         if connection == .idle { return }
@@ -246,7 +250,7 @@ public final class Light: Identifiable {
         reported = state
         // A value queued has not reached the bulb and an unacknowledged one may not have, so a fade passing through it
         // confirms nothing.
-        let unsent = (pending?.movedFields ?? []).union(inFlight?.movedFields ?? [])
+        let unsent = (pending?.movedFields ?? []).union(inFlight?.patch.movedFields ?? [])
         for field in target.fields.subtracting(unsent) where target.isConfirmed(field, by: state) {
             target.clear(field)
             expiryTokens[field] = nil
@@ -318,8 +322,8 @@ public final class Light: Identifiable {
         case .connecting, .connected, .noReport, .unreachable: connection = .idle
         case .waitingForBluetooth, .needsPairing, .idle: break
         }
-        // With the session already gone, a drop cut the write, and its failure is still on its way.
-        if link?.isReady(id) == true { releasedToken = connectToken }
+        // With its session already gone, something else cut the write, and its failure is still on its way.
+        if inFlight?.token == connectToken, link?.isReady(id) == true { inFlight?.wasReleased = true }
         link?.disconnect(id)
     }
 
