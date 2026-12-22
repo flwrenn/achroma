@@ -396,16 +396,15 @@ struct LightStoreTests {
     }
 
     @Test func aWriteSentAgainCarriesWhatWasAskedSince() async {
-        light.setBrightness(Brightness(raw: 48)!)
+        light.apply(LightScene(name: "Off at 48", patch: ScenePatch(isOn: false, brightness: Brightness(raw: 48))))
         await eventually { link.writesWaiting == 1 }
         light.setBrightness(Brightness(raw: 93)!)
-        light.setPower(false)
 
         link.drop(bulb, .unreachable)
         await eventually { light.connection == .connecting }
         link.send(.connected(bulb))
         await eventually { link.writes.count == 2 }
-        #expect(link.writes.last == hex("01010002015d"), "the older brightness came back over the newer one")
+        #expect(link.writes.last == hex("01010002015d"), "not the cut power with the newer brightness")
     }
 
     /// A bulb that drops at every write would otherwise be connected and dropped for as long as the app is open.
@@ -425,12 +424,14 @@ struct LightStoreTests {
         #expect(light.isSettled)
     }
 
-    @Test func aPressMadeWhileAWriteIsSentAgainGetsItsOwnSecondTry() async {
+    @Test(arguments: [true, false])
+    func aPressSentWithACutWriteGetsItsOwnSecondTry(pressedBeforeTheDrop: Bool) async {
         light.setBrightness(Brightness(raw: 48)!)
         await eventually { link.writesWaiting == 1 }
+        if pressedBeforeTheDrop { light.setPower(false) }
         link.drop(bulb, .unreachable)
         await eventually { light.connection == .connecting }
-        light.setPower(false)
+        if !pressedBeforeTheDrop { light.setPower(false) }
         link.send(.connected(bulb))
         await eventually { link.writesWaiting == 1 }
 
