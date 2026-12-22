@@ -306,15 +306,16 @@ public final class Light: Identifiable {
         if !startingUp { heldPowerToggle = false }
     }
 
-    /// The idle release. A connecting, connected or silent light settles on idle at once, so a late drop or a write the
-    /// release cut off finds it released. One that needs pairing settles on idle when its drop arrives, if its refused
-    /// link was still up; otherwise no drop comes and it keeps waiting for the user.
+    /// The idle release. A light settles on idle at once, so a late drop or the late failure of a write finds it released
+    /// and reconnects nothing. One that needs pairing settles on idle when its drop arrives, if its refused link was
+    /// still up; otherwise no drop comes and it keeps waiting for the user.
     func release() {
         switch connection {
-        case .connecting, .connected, .noReport: connection = .idle
-        case .waitingForBluetooth, .needsPairing, .unreachable, .idle: break
+        case .connecting, .connected, .noReport, .unreachable: connection = .idle
+        case .waitingForBluetooth, .needsPairing, .idle: break
         }
-        givesUpInFlight = true
+        // With the session already gone, a drop cut the write, and its failure is still on its way.
+        if link?.isReady(id) == true { givesUpInFlight = true }
         link?.disconnect(id)
     }
 
